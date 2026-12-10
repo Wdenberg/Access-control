@@ -1,0 +1,715 @@
+openapi: 3.1.0
+info:
+  title: ZartDomus API
+  version: "0.2.0"
+  description: API para controle de acesso local de condomínio
+  contact:
+    name: ZartDomus Team
+servers:
+  - url: /api/v1
+    description: Development server
+tags:
+  - name: auth
+    description: Autenticação e sessão
+  - name: health
+    description: Health checks e prontidão
+  - name: openapi
+    description: Documentação OpenAPI
+  - name: pessoas
+    description: Cadastro de moradores, visitantes e prestadores
+  - name: unidades
+    description: Unidades (bloco/apartamento)
+  - name: atendimentos
+    description: Atendimentos e confirmações de morador
+  - name: veiculos
+    description: Veículos e tags UHF
+  - name: dispositivos
+    description: Dispositivos e pontos de acesso
+  - name: auditoria
+    description: Auditoria operacional
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: access_token
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        details:
+          type: object
+        statusCode:
+          type: integer
+    UsuarioDTO:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        nome:
+          type: string
+        papel:
+          type: string
+        ativo:
+          type: boolean
+        permissoes:
+          type: array
+          items:
+            type: string
+    UnidadeDTO:
+      type: object
+      properties:
+        id:
+          type: string
+        bloco:
+          type: string
+        apartamento:
+          type: string
+        descricao:
+          type: [string, "null"]
+        ativa:
+          type: boolean
+        criadoEm:
+          type: string
+          format: date-time
+        atualizadoEm:
+          type: string
+          format: date-time
+    PessoaDTO:
+      type: object
+      properties:
+        id:
+          type: string
+        tipo:
+          type: string
+          enum: [MORADOR, VISITANTE, PRESTADOR]
+        nome:
+          type: string
+        cpfMascarado:
+          type: [string, "null"]
+        email:
+          type: [string, "null"]
+        telefone:
+          type: [string, "null"]
+        fotoUrl:
+          type: [string, "null"]
+        ativo:
+          type: boolean
+        unidade:
+          type: object
+          properties:
+            id:
+              type: string
+            bloco:
+              type: string
+            apartamento:
+              type: string
+        credenciais:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              tipo:
+                type: string
+              valor:
+                type: string
+              ativa:
+                type: boolean
+    AtendimentoDTO:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [AGUARDANDO_MORADOR, AUTORIZADO, NEGADO, EXPIRADO, CANCELADO]
+        canalConfirmacao:
+          type: [string, "null"]
+        pontosElegiveis:
+          type: array
+          items:
+            type: string
+        validadeFim:
+          type: [string, "null"]
+          format: date-time
+        criadoEm:
+          type: string
+          format: date-time
+        pessoa:
+          type: object
+          properties:
+            id:
+              type: string
+            nome:
+              type: string
+            cpfMascarado:
+              type: [string, "null"]
+            tipo:
+              type: string
+        unidadeResponsavel:
+          type: object
+          properties:
+            id:
+              type: string
+            bloco:
+              type: string
+            apartamento:
+              type: string
+    VeiculoDTO:
+      type: object
+      properties:
+        id:
+          type: string
+        placa:
+          type: string
+        marca:
+          type: [string, "null"]
+        modelo:
+          type: [string, "null"]
+        cor:
+          type: [string, "null"]
+        ativo:
+          type: boolean
+    DispositivoDTO:
+      type: object
+      properties:
+        id:
+          type: string
+        tipo:
+          type: string
+        modelo:
+          type: string
+        firmware:
+          type: [string, "null"]
+        ativo:
+          type: boolean
+        ultimaComunicacao:
+          type: [string, "null"]
+          format: date-time
+    PontoDTO:
+      type: object
+      properties:
+        id:
+          type: string
+        codigo:
+          type: string
+        nome:
+          type: string
+        tipo:
+          type: string
+        enderecoIp:
+          type: [string, "null"]
+        porta:
+          type: [integer, "null"]
+        ativo:
+          type: boolean
+    AuditoriaDTO:
+      type: object
+      properties:
+        id:
+          type: string
+        acao:
+          type: string
+        entidade:
+          type: string
+        entidadeId:
+          type: [string, "null"]
+        usuario:
+          type: object
+          properties:
+            id:
+              type: string
+            email:
+              type: string
+            nome:
+              type: string
+        criadoEm:
+          type: string
+          format: date-time
+  responses:
+    Error:
+      description: Erro da API
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+paths:
+  /auth/csrf:
+    get:
+      tags: [auth]
+      summary: Obter token CSRF para a sessão do navegador
+      responses:
+        '200':
+          description: Token CSRF e cookie de proteção
+  /auth/login:
+    post:
+      tags: [auth]
+      summary: Login do operador
+      description: Use Origin e X-CSRF-Token nas mutações. Entrega access_token e refresh_token em cookies HttpOnly.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, senha]
+              properties:
+                email:
+                  type: string
+                senha:
+                  type: string
+      responses:
+        '200':
+          description: Login realizado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  usuario:
+                    $ref: '#/components/schemas/UsuarioDTO'
+        '401':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /auth/refresh:
+    post:
+      tags: [auth]
+      summary: Renovar access token via refresh token
+      security: []
+      description: Requer o cookie refresh_token, Origin e X-CSRF-Token.
+      responses:
+        '200':
+          description: Cookies renovados
+        '401':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /auth/logout:
+    post:
+      tags: [auth]
+      summary: Encerrar sessão e revogar tokens
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Logout realizado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/Error'
+  /auth/me:
+    get:
+      tags: [auth]
+      summary: Sessão e permissões atuais
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Dados da sessão
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  usuario:
+                    $ref: '#/components/schemas/UsuarioDTO'
+                  permissoes:
+                    type: array
+                    items:
+                      type: string
+        '401':
+          $ref: '#/components/responses/Error'
+  /health/live:
+    get:
+      tags: [health]
+      summary: Health check de processo (liveness)
+      responses:
+        '200':
+          description: Processo saudável
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  service:
+                    type: string
+                  version:
+                    type: string
+                  environment:
+                    type: string
+                  timestamp:
+                    type: string
+                  uptime:
+                    type: number
+        '500':
+          $ref: '#/components/responses/Error'
+  /health/ready:
+    get:
+      tags: [health]
+      summary: Health check de prontidão (readiness)
+      responses:
+        '200':
+          description: Serviço pronto
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  service:
+                    type: string
+                  checks:
+                    type: object
+        '503':
+          description: Serviço não pronto
+  /openapi:
+    get:
+      tags: [openapi]
+      summary: Especificação OpenAPI (YAML)
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Especificação OpenAPI
+  /openapi.json:
+    get:
+      tags: [openapi]
+      summary: Contrato OpenAPI em JSON
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Contrato administrativo
+  /pessoas:
+    get:
+      tags: [pessoas]
+      summary: Listar pessoas com paginação por cursor
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: cursor
+          schema: { type: string }
+        - in: query
+          name: take
+          schema: { type: integer }
+        - in: query
+          name: tipo
+          schema: { type: string, enum: [MORADOR, VISITANTE, PRESTADOR] }
+      responses:
+        '200':
+          description: Lista de pessoas
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pessoas:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PessoaDTO'
+                  total:
+                    type: integer
+                  nextCursor:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [pessoas]
+      summary: Criar pessoa (morador, visitante ou prestador)
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tipo, nome]
+              properties:
+                tipo:
+                  type: string
+                  enum: [MORADOR, VISITANTE, PRESTADOR]
+                nome:
+                  type: string
+                cpf:
+                  type: string
+                email:
+                  type: string
+                telefone:
+                  type: string
+                unidadeId:
+                  type: string
+      responses:
+        '201':
+          description: Pessoa criada
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /unidades:
+    get:
+      tags: [unidades]
+      summary: Listar unidades
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Lista de unidades
+    post:
+      tags: [unidades]
+      summary: Criar unidade
+      security:
+        - cookieAuth: []
+      responses:
+        '201':
+          description: Unidade criada
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /atendimentos:
+    get:
+      tags: [atendimentos]
+      summary: Listar atendimentos
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Lista de atendimentos
+    post:
+      tags: [atendimentos]
+      summary: Criar atendimento
+      security:
+        - cookieAuth: []
+      responses:
+        '201':
+          description: Atendimento criado
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /atendimentos/{id}/confirmacao:
+    post:
+      tags: [atendimentos]
+      summary: Registrar confirmação do morador
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [unidadeResponsavelId, canalConfirmacao]
+              properties:
+                unidadeResponsavelId:
+                  type: string
+                canalConfirmacao:
+                  type: string
+                pontosElegiveis:
+                  type: array
+                  items:
+                    type: string
+                validadeFim:
+                  type: string
+                  format: date-time
+      responses:
+        '200':
+          description: Confirmação registrada
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /veiculos:
+    get:
+      tags: [veiculos]
+      summary: Listar veículos
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Lista de veículos
+    post:
+      tags: [veiculos]
+      summary: Cadastrar veículo
+      security:
+        - cookieAuth: []
+      responses:
+        '201':
+          description: Veículo cadastrado
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /veiculos/{id}/tags:
+    post:
+      tags: [veiculos]
+      summary: Cadastrar tag UHF para veículo
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '201':
+          description: Tag cadastrada
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /devices:
+    get:
+      tags: [dispositivos]
+      summary: Listar dispositivos por tipo e ID
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Lista paginada de dispositivos
+    post:
+      tags: [dispositivos]
+      summary: Cadastrar dispositivo
+      security:
+        - cookieAuth: []
+      responses:
+        '201':
+          description: Dispositivo cadastrado
+        '404':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /devices/{id}/connection-test:
+    post:
+      tags: [dispositivos]
+      summary: Testar adaptador simulado
+      description: Retorna simulado true e mantém a última comunicação física do equipamento.
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Resultado do teste
+        '404':
+          $ref: '#/components/responses/Error'
+  /access-points:
+    get:
+      tags: [dispositivos]
+      summary: Listar pontos de acesso
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Lista paginada de pontos
+    post:
+      tags: [dispositivos]
+      summary: Criar ponto de acesso
+      security:
+        - cookieAuth: []
+      responses:
+        '201':
+          description: Ponto criado
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /auditoria:
+    get:
+      tags: [auditoria]
+      summary: Consultar auditoria operacional
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: cursor
+          schema: { type: string }
+        - in: query
+          name: take
+          schema: { type: integer }
+        - in: query
+          name: entidade
+          schema: { type: string }
+      responses:
+        '200':
+          description: Registros de auditoria
+        '403':
+          $ref: '#/components/responses/Error'
+  /devices/{id}/observacoes-simuladas:
+    post:
+      tags: [dispositivos, veiculos]
+      summary: Registrar observação veicular fictícia por dispositivo
+      description: Simulador administrativo. Correlaciona leituras de tag e placa na mesma faixa e ponto em até cinco segundos.
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eventoExterno, faixa, horarioOrigem, valor]
+              properties:
+                eventoExterno: { type: string }
+                faixa: { type: string }
+                horarioOrigem: { type: string, format: date-time }
+                valor: { type: [string, "null"] }
+      responses:
+        '200':
+          description: Identificador já observado nesse dispositivo
+        '201':
+          description: Observação simulada registrada
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'

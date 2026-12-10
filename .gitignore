@@ -1,0 +1,49 @@
+# Dependencies
+/node_modules/
+/.pnpm-store/
+
+# Next.js output
+/.next/
+/out/
+/build/
+
+# Local environment secrets (keep safe example files versionable)
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Tests and coverage
+/coverage/
+/.nyc_output/
+
+# Build and tool caches
+*.tsbuildinfo
+/.turbo/
+/.vercel/
+/.cache/
+.eslintcache
+
+# Local application data and backups
+/data/
+/backups/
+
+# Editor and operating-system files
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*~
+/.idea/
+*.suo
+*.user
+*.sln.docstates

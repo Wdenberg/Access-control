@@ -1,0 +1,20 @@
+# Referências oficiais da API
+
+- [Introdução](https://www.controlid.com.br/docs/access-api-pt/)
+- [Login](https://www.controlid.com.br/docs/access-api-pt/primeiros-passos/realizar-login/)
+- [Regras e usuários](https://www.controlid.com.br/docs/access-api-pt/primeiros-passos/cadastrar-usuarios-e-suas-regras/)
+- [Modos](https://www.controlid.com.br/docs/access-api-pt/modos-de-operacao/introducao-aos-modos-de-operacao/)
+- [Configurar online](https://www.controlid.com.br/docs/access-api-pt/modos-de-operacao/configurar-modo-online/)
+- [Eventos online](https://www.controlid.com.br/docs/access-api-pt/modos-de-operacao/eventos-de-identificacao-online/)
+- [Configurações](https://www.controlid.com.br/docs/access-api-pt/configuracoes/parametros-configuracao/)
+- [Fotos](https://www.controlid.com.br/docs/access-api-pt/reconhecimento-facial/cadastro-facial/)
+- [Templates](https://www.controlid.com.br/docs/access-api-pt/reconhecimento-facial/cadastro-template/)
+- [Configuração facial](https://www.controlid.com.br/docs/access-api-pt/reconhecimento-facial/configuracoes-reconhecimento-facial/)
+- [Cadastro remoto](https://www.controlid.com.br/docs/access-api-pt/acoes/cadastro-remoto-biometria-facial-cartao/)
+- [Monitor](https://www.controlid.com.br/docs/access-api-pt/monitor/introducao-ao-monitor/)
+- [Particularidades](https://www.controlid.com.br/docs/access-api-pt/particularidade-dos-produtos/particulariade-terminais-control-id/)
+- [Sincronização](https://www.controlid.com.br/docs/access-api-pt/sistema/sincronizacao/)
+- [Changelog setembro 2026](https://www.controlid.com.br/docs/access-api-pt/changelog/setembro-2026/)
+
+- [GitHub oficial](https://github.com/controlid/integracao)
+- [Postman oficial](https://documenter.getpostman.com/view/10800185/SztHW4xo)

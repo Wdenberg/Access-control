@@ -1,0 +1,21 @@
+﻿ID;Escopo;Teste;Resultado esperado;Firmware;Resultado;Evidência;Responsável
+COM-01;Todos;Login e renovação;"Sessão válida; sessão expirada recuperada";;PENDENTE;;
+COM-02;Todos;Inventário e read-back;Identidade e configuração correspondem;;PENDENTE;;
+COM-03;Todos;Callback real e heartbeat;Sem erro de comunicação;;PENDENTE;;
+COM-04;Todos;Pro: autorizado e bloqueado;Decisões corretas e sem dupla abertura;;PENDENTE;;
+COM-05;Todos;Perda de rede e retorno;Política de contingência respeitada;;PENDENTE;;
+COM-06;Todos;Evento repetido;Sem duplicar movimento/acionamento;;PENDENTE;;
+COM-07;Todos;Reinício e reconciliação;Cadastros e eventos consistentes;;PENDENTE;;
+COM-08;Todos;Relé, sensor, botoeira;Evidência de acionamento e passagem separadas;;PENDENTE;;
+FAC-01;Faciais;Foto e consulta posterior;Imagem persistida e reconhecimento real;;PENDENTE;;
+FAC-02;Faciais;Cadastro remoto;Callback correlacionado e persistido;;PENDENTE;;
+FAC-03;Faciais;Desconhecido e revogado;Negado;;PENDENTE;;
+FAC-04;Faciais;Detecção de rosto vivo;Apresentação de foto rejeitada conforme configuração;;PENDENTE;;
+FAC-05;Faciais;Template e firmware;Compatibilidade comprovada ou sincronização por foto;;PENDENTE;;
+UHF-01;UHF;Tags válidas e inválidas;Decisão correta;;PENDENTE;;
+UHF-02;UHF;Distância e posição;Faixa operacional medida;;PENDENTE;;
+UHF-03;UHF;Pistas adjacentes e trigger;Sem acionamento indevido;;PENDENTE;;
+UHF-04;UHF;Tag repetida e dois veículos;Sem duplicidade nem perda de passagem legítima;;PENDENTE;;
+SEC-01;Todos;Origem não autorizada;Requisição rejeitada;;PENDENTE;;
+SEC-02;Todos;Revogação e remoção;Credencial desabilitada e cópias tratadas;;PENDENTE;;
+PER-01;Todos;Carga e latência;Dentro do orçamento de timeout definido;;PENDENTE;;

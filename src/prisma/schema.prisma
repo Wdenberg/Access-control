@@ -1,0 +1,431 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// Identidade e Autenticação
+// ============================================
+
+model Usuario {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  nome          String
+  senhaHash     String
+  ativo         Boolean   @default(true)
+  papel         String    @default("operador")
+  criadoEm      DateTime  @default(now())
+  atualizadoEm  DateTime  @updatedAt
+  ultimoLogin   DateTime?
+
+  sessoes       Sessao[]
+  permissoes    UsuarioPermissao[]
+  refreshTokens RefreshToken[]
+  auditorias    Auditoria[] @relation("UsuarioAuditoria")
+
+  @@map("usuarios")
+}
+
+model Sessao {
+  id            String    @id @default(cuid())
+  usuarioId     String
+  tokenHash     String    @unique
+  userAgent     String?
+  ip            String?
+  expiraEm      DateTime
+  criadoEm      DateTime  @default(now())
+  revogadaEm    DateTime?
+
+  usuario       Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  refreshTokens RefreshToken[]
+
+  @@index([usuarioId])
+  @@index([tokenHash])
+  @@map("sessoes")
+}
+
+model RefreshToken {
+  id            String   @id @default(cuid())
+  sessionId     String
+  usuarioId     String
+  tokenHash     String   @unique
+  expiraEm      DateTime
+  revogadaEm    DateTime?
+  substituidoPor String?
+
+  usuario       Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  sessao        Sessao   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@index([usuarioId])
+  @@index([tokenHash])
+  @@map("refresh_tokens")
+}
+
+model Permissao {
+  id          String    @id @default(cuid())
+  codigo      String    @unique
+  descricao   String
+  modulo      String
+  acao        String
+  criadoEm    DateTime  @default(now())
+
+  usuarios    UsuarioPermissao[]
+
+  @@map("permissoes")
+}
+
+model UsuarioPermissao {
+  usuarioId     String
+  permissaoId   String
+  concedidaEm   DateTime @default(now())
+  concedidaPor  String?
+
+  usuario       Usuario    @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  permissao     Permissao  @relation(fields: [permissaoId], references: [id], onDelete: Cascade)
+
+  @@id([usuarioId, permissaoId])
+  @@map("usuario_permissoes")
+}
+
+// ============================================
+// Pessoas e Unidades
+// ============================================
+
+model Unidade {
+  id            String    @id @default(cuid())
+  bloco         String
+  apartamento   String
+  descricao     String?
+  ativa         Boolean   @default(true)
+  criadoEm      DateTime  @default(now())
+  atualizadoEm  DateTime  @updatedAt
+
+  moradores     Pessoa[]
+  veiculos      Veiculo[]
+  atendimentos  Atendimento[]
+
+  @@unique([bloco, apartamento])
+  @@map("unidades")
+}
+
+model Pessoa {
+  id            String        @id @default(cuid())
+  tipo          PessoaTipo    @default(MORADOR)
+  nome          String
+  cpf           String?       @unique
+  cpfMascarado  String?
+  email         String?
+  telefone      String?
+  fotoUrl       String?
+  observacoes   String?
+  ativo         Boolean       @default(true)
+  unidadeId     String?
+  criadoEm      DateTime      @default(now())
+  atualizadoEm  DateTime      @updatedAt
+
+  unidade       Unidade?      @relation(fields: [unidadeId], references: [id], onDelete: SetNull)
+  credenciais   Credencial[]
+  veiculos      Veiculo[]
+  atendimentos  Atendimento[] @relation("PessoaAtendimento")
+  visitantes    Atendimento[] @relation("VisitanteAtendimento")
+  acessos       Acesso[]
+
+  @@index([tipo])
+  @@index([unidadeId])
+  @@index([cpf])
+  @@map("pessoas")
+}
+
+enum PessoaTipo {
+  MORADOR
+  VISITANTE
+  PRESTADOR
+}
+
+model Credencial {
+  id            String           @id @default(cuid())
+  pessoaId      String
+  tipo          CredencialTipo
+  valor         String
+  ativa         Boolean          @default(true)
+  criadoEm      DateTime         @default(now())
+  revogadaEm    DateTime?
+
+  pessoa        Pessoa           @relation(fields: [pessoaId], references: [id], onDelete: Cascade)
+
+  @@index([pessoaId])
+  @@index([tipo, valor])
+  @@map("credenciais")
+}
+
+enum CredencialTipo {
+  FACIAL
+  TAG
+  SENHA
+  BIOMETRIA
+}
+
+// ============================================
+// Veículos
+// ============================================
+
+model Veiculo {
+  id            String    @id @default(cuid())
+  placa         String    @unique
+  marca         String?
+  modelo        String?
+  cor           String?
+  proprietarioId String
+  unidadeId     String?
+  ativo         Boolean   @default(true)
+  criadoEm      DateTime  @default(now())
+  atualizadoEm  DateTime  @updatedAt
+
+  proprietario  Pessoa    @relation(fields: [proprietarioId], references: [id], onDelete: Cascade)
+  unidade       Unidade?  @relation(fields: [unidadeId], references: [id], onDelete: SetNull)
+  tags          TagVeiculo[]
+  acessos       Acesso[]
+
+  @@index([proprietarioId])
+  @@index([unidadeId])
+  @@map("veiculos")
+}
+
+model TagVeiculo {
+  id          String   @id @default(cuid())
+  veiculoId   String
+  tag         String   @unique
+  ativa       Boolean  @default(true)
+  criadoEm    DateTime @default(now())
+
+  veiculo     Veiculo  @relation(fields: [veiculoId], references: [id], onDelete: Cascade)
+
+  @@map("tags_veiculo")
+}
+
+// ============================================
+// Dispositivos e Pontos
+// ============================================
+
+model Ponto {
+  id            String       @id @default(cuid())
+  codigo        String       @unique
+  nome          String
+  tipo          PontoTipo
+  enderecoIp    String?
+  porta         Int?
+  ativo         Boolean      @default(true)
+  configuracao  Json?
+  criadoEm      DateTime     @default(now())
+  atualizadoEm  DateTime     @updatedAt
+
+  observacoesSimuladas ObservacaoVeicular[]
+  dispositivos  Dispositivo[]
+  acessos       Acesso[]
+  atendimentos  Atendimento[]
+
+  @@map("pontos")
+}
+
+enum PontoTipo {
+  ENTRADA_PEDESTRE
+  SAIDA_PEDESTRE
+  ENTRADA_VEICULAR
+  SAIDA_VEICULAR
+  MISTO
+}
+
+model Dispositivo {
+  id            String           @id @default(cuid())
+  pontoId       String
+  tipo          DispositivoTipo
+  modelo        String
+  firmware      String?
+  numeroSerie   String?
+  macAddress    String?
+  ativo         Boolean          @default(true)
+  ultimaComunicacao DateTime?
+  configuracao  Json?
+  criadoEm      DateTime         @default(now())
+  atualizadoEm  DateTime         @updatedAt
+
+  ponto         Ponto            @relation(fields: [pontoId], references: [id], onDelete: Cascade)
+  observacoesSimuladas ObservacaoVeicular[]
+  acessos       Acesso[]
+
+  @@index([pontoId])
+  @@index([tipo])
+  @@map("dispositivos")
+}
+
+enum DispositivoTipo {
+  IDFACE_MAX
+  IDFACE
+  IDUHF_LITE
+  IDUHF
+  HIKVISION_LPR
+  SECBOX
+  OUTRO
+}
+
+// ============================================
+// Acessos e Atendimentos
+// ============================================
+
+model Acesso {
+  id            String       @id @default(cuid())
+  pontoId       String
+  dispositivoId String?
+  pessoaId      String?
+  veiculoId     String?
+  tipo          AcessoTipo
+  sentido       Sentido
+  resultado     AcessoResultado
+  fotoUrl       String?
+  metadados     Json?
+  horarioOrigem DateTime
+  horarioRecebimento DateTime @default(now())
+  processadoEm  DateTime?
+
+  ponto         Ponto        @relation(fields: [pontoId], references: [id], onDelete: Restrict)
+  dispositivo   Dispositivo? @relation(fields: [dispositivoId], references: [id], onDelete: SetNull)
+  pessoa        Pessoa?      @relation(fields: [pessoaId], references: [id], onDelete: SetNull)
+  veiculo       Veiculo?     @relation(fields: [veiculoId], references: [id], onDelete: SetNull)
+
+  @@index([pontoId, horarioOrigem])
+  @@index([pessoaId, horarioOrigem])
+  @@index([veiculoId, horarioOrigem])
+  @@index([resultado])
+  @@map("acessos")
+}
+
+enum AcessoTipo {
+  FACIAL
+  TAG
+  PLACA
+  MANUAL
+  SENHA
+  BIOMETRIA
+}
+
+enum Sentido {
+  ENTRADA
+  SAIDA
+  DESCONHECIDO
+}
+
+enum AcessoResultado {
+  AUTORIZADO
+  NEGADO
+  AGUARDANDO
+  ERRO
+  TIMEOUT
+  NAO_CADASTRADO
+  DIVERGENCIA
+  FALHA_OCR
+}
+
+model Atendimento {
+  id                    String            @id @default(cuid())
+  pessoaId              String
+  visitanteId           String?
+  unidadeResponsavelId  String?
+  pontoId               String
+  status                AtendimentoStatus @default(AGUARDANDO_MORADOR)
+  canalConfirmacao      String?
+  confirmadoPor         String?
+  confirmadoEm          DateTime?
+  validadeInicio        DateTime?
+  validadeFim           DateTime?
+  pontosElegiveis       String[]
+  observacoes           String?
+  criadoEm              DateTime          @default(now())
+  atualizadoEm          DateTime          @updatedAt
+  finalizadoEm          DateTime?
+
+  pessoa                Pessoa            @relation("PessoaAtendimento", fields: [pessoaId], references: [id], onDelete: Restrict)
+  visitante             Pessoa?           @relation("VisitanteAtendimento", fields: [visitanteId], references: [id], onDelete: SetNull)
+  unidadeResponsavel    Unidade?          @relation(fields: [unidadeResponsavelId], references: [id], onDelete: SetNull)
+  ponto                 Ponto             @relation(fields: [pontoId], references: [id], onDelete: Restrict)
+  liberacoes            LiberacaoManual[]
+
+  @@index([pessoaId, status])
+  @@index([visitanteId, status])
+  @@index([pontoId, status])
+  @@map("atendimentos")
+}
+
+enum AtendimentoStatus {
+  AGUARDANDO_MORADOR
+  AUTORIZADO
+  NEGADO
+  EXPIRADO
+  CANCELADO
+}
+
+model LiberacaoManual {
+  id            String   @id @default(cuid())
+  atendimentoId String
+  operadorId    String
+  motivo        String
+  pontosEscopo  String[]
+  criadoEm      DateTime @default(now())
+
+  atendimento   Atendimento @relation(fields: [atendimentoId], references: [id], onDelete: Cascade)
+
+  @@index([atendimentoId])
+  @@map("liberacoes_manuais")
+}
+
+// ============================================
+// Auditoria
+// ============================================
+
+model Auditoria {
+  id            String   @id @default(cuid())
+  usuarioId     String?
+  acao          String
+  entidade      String
+  entidadeId    String?
+  antes         Json?
+  depois        Json?
+  ip            String?
+  userAgent     String?
+  criadoEm      DateTime @default(now())
+
+  usuario       Usuario? @relation("UsuarioAuditoria", fields: [usuarioId], references: [id], onDelete: SetNull)
+
+  @@index([usuarioId, criadoEm])
+  @@index([entidade, entidadeId])
+  @@index([criadoEm])
+  @@map("auditoria")
+}
+
+model ObservacaoVeicular {
+  id                String   @id @default(cuid())
+  dispositivoId     String
+  eventoExterno     String
+  pontoId           String
+  faixa             String
+  tipo              AcessoTipo
+  valor             String?
+  veiculoId         String?
+  horarioOrigem     DateTime
+  horarioRecebimento DateTime @default(now())
+  resultado         String
+  parId             String?  @unique
+  dispositivo       Dispositivo @relation(fields: [dispositivoId], references: [id], onDelete: Restrict)
+  ponto             Ponto @relation(fields: [pontoId], references: [id], onDelete: Restrict)
+
+  @@unique([dispositivoId, eventoExterno])
+  @@index([pontoId, faixa, horarioOrigem])
+  @@map("observacoes_veiculares_simuladas")
+}
