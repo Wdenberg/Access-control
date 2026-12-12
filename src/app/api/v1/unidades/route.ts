@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { responderCadastro } from "@/modules/pessoas/cadastro.http";
 import { NextResponse } from "next/server";
 import { requireAuth, addCorsHeaders, buildCorsResponse } from "@/lib/auth/middleware";
 import { criarUnidade, listarUnidades } from "@/modules/unidades/unidade.service";
@@ -17,7 +18,9 @@ export async function GET(req: Request) {
     if (!limite.success) return addCorsHeaders(NextResponse.json({ error: "Limite inválido" }, { status: 422 }), req);
     const take = limite.data;
 
-    const result = await listarUnidades({ cursor, take, usuario: auth!.user });
+    const ativas = z.enum(["true", "false"]).nullable().safeParse(url.searchParams.get("ativas"));
+    if (!ativas.success) return addCorsHeaders(NextResponse.json({ error: "Filtro inválido" }, { status: 422 }), req);
+    const result = await listarUnidades({ cursor, take, ativas: ativas.data === null ? undefined : ativas.data === "true", usuario: auth.user });
 
     const response = NextResponse.json(result, { status: "error" in result ? result.status : 200 });
     return addCorsHeaders(response, req);
@@ -27,10 +30,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const auth = await requireAuth(req);
-  if (auth?.response) return addCorsHeaders(auth.response, req);
-  const result = await criarUnidade(await req.json().catch(() => null), auth!.user);
-  return addCorsHeaders(NextResponse.json(result, { status: "error" in result ? result.status : 201 }), req);
+  return responderCadastro(req, 201, async usuario => criarUnidade(await req.json().catch(() => null), usuario));
 }
 
 export const OPTIONS = buildCorsResponse;

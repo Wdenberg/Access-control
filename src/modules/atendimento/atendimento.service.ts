@@ -1,10 +1,28 @@
 import { prisma } from "@/lib/prisma";
-import type { AtendimentoStatus, Prisma } from "@prisma/client";
+import type { AtendimentoStatus, PontoTipo, Prisma } from "@prisma/client";
 import { atendimentoSchema, confirmacaoSchema, liberacaoManualSchema } from "./atendimento.schema";
 import { requirePermission } from "@/lib/auth/middleware";
 import type { AuthUser } from "@/lib/auth/middleware";
 
+const tiposEntrada: PontoTipo[] = ["ENTRADA_PEDESTRE", "ENTRADA_VEICULAR"];
+const dadosPonto = { id: true, nome: true, tipo: true } as const;
+const dadosPessoa = { id: true, nome: true, tipo: true, cpfMascarado: true } as const;
 
+function temEscopoNoPonto(usuario: AuthUser, pontoId: string) {
+  return usuario.papel === "administrador" || usuario.permissoes.includes(`liberar_manualmente_em_ponto:${pontoId}`);
+}
+
+export async function listarPontosDeEntrada(usuario: AuthUser) {
+  const permissoes = ["acessar_painel_e_historico", "cadastrar_moradores_visitantes_prestadores",
+    "registrar_confirmacao_morador", "liberar_manualmente_em_ponto"];
+  if (!permissoes.some((p) => usuario.permissoes.includes(p))) return { error: "Permissão insuficiente", status: 403 };
+  const pontos = await prisma.ponto.findMany({
+    where: { ativo: true, tipo: { in: tiposEntrada } }, select: dadosPonto, orderBy: [{ nome: "asc" }, { id: "asc" }],
+  });
+  return { pontos: pontos.map((ponto) => ({ ...ponto,
+    liberacaoPermitida: usuario.permissoes.includes("liberar_manualmente_em_ponto") && temEscopoNoPonto(usuario, ponto.id),
+  })) };
+}
 
 export async function listarAtendimentos({
   cursor,
@@ -31,37 +49,66 @@ export async function listarAtendimentos({
       ...(status ? { status } : {}),
     },
     include: {
-      pessoa: true,
-      visitante: true,
-      unidadeResponsavel: true,
-      ponto: true,
+      pessoa: { select: dadosPessoa },
+      visitante: { select: dadosPessoa },
+      unidadeResponsavel: { select: { id: true, bloco: true, apartamento: true } },
+      ponto: { select: dadosPonto },
+      liberacoes: { orderBy: { criadoEm: "asc" }, take: 1,
+        select: { id: true, criadoEm: true, operadorId: true, pontosEscopo: true } },
     },
-    orderBy: { criadoEm: "desc" },
+    orderBy: [{ criadoEm: "desc" }, { id: "desc" }],
   });
 
   const nextCursor = atendimentos.length > take ? atendimentos[take - 1]?.id : undefined;
   const data = atendimentos.slice(0, take);
 
+  const [confirmadores, eventos] = await Promise.all([
+    prisma.pessoa.findMany({ where: { id: { in: data.flatMap(a => a.confirmadoPor ? [a.confirmadoPor] : []) } },
+      select: { id: true, nome: true } }),
+    prisma.auditoria.findMany({ where: { entidade: "atendimentos", entidadeId: { in: data.map(a => a.id) },
+      acao: { in: ["CONFIRMAR_ATENDIMENTO", "LIBERACAO_NEGADA"] } },
+      select: { acao: true, entidadeId: true, depois: true, criadoEm: true, usuario: { select: { id: true, nome: true } } },
+      orderBy: [{ criadoEm: "desc" }, { id: "desc" }] }),
+  ]);
+  const moradores = new Map(confirmadores.map(p => [p.id, p]));
+  const operadores = new Map<string, { id: string; nome: string }>();
+  const negativas = new Map<string, { criadoEm: string; razao: string | null; pontoId: string | null }[]>();
+  for (const evento of eventos) {
+    const id = evento.entidadeId;
+    if (!id) continue;
+    if (evento.acao === "CONFIRMAR_ATENDIMENTO") {
+      if (evento.usuario) operadores.set(id, evento.usuario);
+    } else {
+      const detalhes = evento.depois && typeof evento.depois === "object" && !Array.isArray(evento.depois) ? evento.depois : {};
+      const itens = negativas.get(id) ?? [];
+      itens.push({ criadoEm: evento.criadoEm.toISOString(),
+        razao: typeof detalhes["razao"] === "string" ? detalhes["razao"] : null,
+        pontoId: typeof detalhes["pontoId"] === "string" ? detalhes["pontoId"] : null });
+      negativas.set(id, itens);
+    }
+  }
+
   return {
     atendimentos: data.map((a) => ({
       id: a.id,
       status: a.status,
+      destinoServico: (a.visitante ?? a.pessoa).tipo === "PRESTADOR" ? a.destinoServico ?? "Destino não informado" : null,
+      ponto: a.ponto,
+      confirmadoPor: a.confirmadoPor,
+      confirmadoEm: a.confirmadoEm?.toISOString() ?? null,
+      decisao: a.confirmadoEm ? (a.status === "NEGADO" ? "NEGADO" : "AUTORIZADO") : null,
+      moradorConfirmador: a.confirmadoPor ? moradores.get(a.confirmadoPor) ?? null : null,
+      operadorConfirmacao: operadores.get(a.id) ?? null,
+      liberacoesNegadas: negativas.get(a.id) ?? [],
+      intencaoLiberacao: a.liberacoes[0] ? { id: a.liberacoes[0].id, operadorId: a.liberacoes[0].operadorId,
+        pontoId: a.liberacoes[0].pontosEscopo[0] ?? null, criadoEm: a.liberacoes[0].criadoEm.toISOString() } : null,
       canalConfirmacao: a.canalConfirmacao,
       pontosElegiveis: a.pontosElegiveis,
       validadeFim: a.validadeFim?.toISOString() ?? null,
       criadoEm: a.criadoEm.toISOString(),
-      pessoa: {
-        id: a.pessoa.id,
-        nome: a.pessoa.nome,
-        cpfMascarado: a.pessoa.cpfMascarado,
-        tipo: a.pessoa.tipo,
-      },
-      visitante: a.visitante
-        ? { id: a.visitante.id, nome: a.visitante.nome, cpfMascarado: a.visitante.cpfMascarado }
-        : null,
-      unidadeResponsavel: a.unidadeResponsavel
-        ? { id: a.unidadeResponsavel.id, bloco: a.unidadeResponsavel.bloco, apartamento: a.unidadeResponsavel.apartamento }
-        : null,
+      pessoa: a.pessoa,
+      visitante: a.visitante,
+      unidadeResponsavel: a.unidadeResponsavel,
     })),
     total: data.length,
     nextCursor,
@@ -73,7 +120,7 @@ export async function criarAtendimento(dados: unknown, usuario: AuthUser) {
   if (perm) return perm;
   const parsed = atendimentoSchema.safeParse(dados);
   if (!parsed.success) return { error: "Dados inválidos", status: 422 };
-  const { pessoaId, visitanteId, unidadeResponsavelId, pontoId, observacoes } = parsed.data;
+  const { pessoaId, visitanteId, unidadeResponsavelId, pontoId, observacoes, destinoServico } = parsed.data;
   const visitante = visitanteId ?? pessoaId;
 
   return prisma.$transaction(async tx => {
@@ -86,10 +133,11 @@ export async function criarAtendimento(dados: unknown, usuario: AuthUser) {
       ? await tx.pessoa.findFirst({ where: { id: pessoaId, tipo: "MORADOR", ativo: true, unidadeId: unidadeResponsavelId } })
       : temporario;
     const unidade = await tx.unidade.findFirst({ where: { id: unidadeResponsavelId, ativa: true } });
-    const ponto = await tx.ponto.findFirst({ where: { id: pontoId, ativo: true } });
+    const ponto = await tx.ponto.findFirst({ where: { id: pontoId, ativo: true, tipo: { in: tiposEntrada } } });
     if (!temporario || !vinculo || !ponto || !unidade) {
       return { error: "Pessoa, unidade ou ponto inválido para esta chegada", status: 422 };
     }
+    if (temporario.tipo === "PRESTADOR" && !destinoServico) return { error: "Informe o destino do serviço", status: 422 };
 
     const mesmaPessoa: Prisma.AtendimentoWhereInput = {
       OR: [{ visitanteId: visitante }, { visitanteId: null, pessoaId: visitante }],
@@ -103,8 +151,9 @@ export async function criarAtendimento(dados: unknown, usuario: AuthUser) {
       data: { status: "CANCELADO", finalizadoEm: new Date() },
     });
     const atendimento = await tx.atendimento.create({
-      data: { pessoaId, visitanteId, unidadeResponsavelId, pontoId, pontosElegiveis: [], observacoes },
-      select: { id: true, status: true, pessoaId: true, pontoId: true, criadoEm: true },
+      data: { pessoaId, visitanteId, unidadeResponsavelId, pontoId, pontosElegiveis: [], observacoes,
+        destinoServico: temporario.tipo === "PRESTADOR" ? destinoServico : null },
+      select: { id: true, status: true, pessoaId: true, pontoId: true, destinoServico: true, criadoEm: true },
     });
     await tx.auditoria.create({
       data: { usuarioId: usuario.usuarioId, acao: "CRIAR_ATENDIMENTO", entidade: "atendimentos", entidadeId: atendimento.id },
@@ -136,8 +185,8 @@ export async function registrarConfirmacao(atendimentoId: string, dados: unknown
     const validadeFim = decisao === "AUTORIZADO" && parsed.data.validadeFim ? new Date(parsed.data.validadeFim) : null;
     const pontos = decisao === "AUTORIZADO" ? [...new Set(pontosElegiveis)] : [];
     if (validadeFim && validadeFim <= agora) return { error: "Validade encerrada", status: 422 };
-    if (pontos.length && await tx.ponto.count({ where: { id: { in: pontos }, ativo: true } }) !== pontos.length) {
-      return { error: "Ponto elegível inexistente ou inativo", status: 422 };
+    if (pontos.length && await tx.ponto.count({ where: { id: { in: pontos }, ativo: true, tipo: { in: tiposEntrada } } }) !== pontos.length) {
+      return { error: "Selecione pontos de entrada ativos", status: 422 };
     }
 
     const atualizado = await tx.atendimento.update({
@@ -148,7 +197,7 @@ export async function registrarConfirmacao(atendimentoId: string, dados: unknown
     });
     await tx.auditoria.create({ data: {
       usuarioId: usuario.usuarioId, acao: "CONFIRMAR_ATENDIMENTO", entidade: "atendimentos", entidadeId: atendimentoId,
-      depois: { decisao, moradorId, unidadeResponsavelId, canalConfirmacao },
+      depois: { decisao, moradorId, unidadeResponsavelId },
     } });
     return { atendimento: { ...atualizado, confirmadoEm: agora.toISOString() } };
   });
@@ -173,7 +222,7 @@ export async function registrarLiberacaoManual(pontoId: string, dados: unknown, 
       return { error, status };
     };
 
-    if (usuario.papel !== "administrador" && !usuario.permissoes.includes(`liberar_manualmente_em_ponto:${pontoId}`)) {
+    if (!temEscopoNoPonto(usuario, pontoId)) {
       return recusar("Operador sem escopo neste ponto", 403);
     }
     if (!visita) return recusar("Atendimento não encontrado", 404);
@@ -191,7 +240,7 @@ export async function registrarLiberacaoManual(pontoId: string, dados: unknown, 
     }
     const morador = await tx.pessoa.findFirst({ where: { id: visita.confirmadoPor, ativo: true, tipo: "MORADOR", unidadeId: visita.unidadeResponsavel.id } });
     if (!morador) return recusar("Vínculo do morador confirmador inativo", 409);
-    const ponto = await tx.ponto.findFirst({ where: { id: pontoId, ativo: true, tipo: { in: ["ENTRADA_PEDESTRE", "ENTRADA_VEICULAR"] } } });
+    const ponto = await tx.ponto.findFirst({ where: { id: pontoId, ativo: true, tipo: { in: tiposEntrada } } });
     if (!ponto || !visita.pontosElegiveis.includes(pontoId)) return recusar("Ponto inelegível para entrada", 403);
     await tx.liberacaoManual.create({ data: { atendimentoId, operadorId: usuario.usuarioId, motivo, pontosEscopo: [pontoId] } });
     await tx.auditoria.create({ data: { usuarioId: usuario.usuarioId, acao: "LIBERACAO_MANUAL",

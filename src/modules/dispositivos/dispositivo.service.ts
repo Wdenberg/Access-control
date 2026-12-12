@@ -1,213 +1,207 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { createChildLogger } from "@/lib/logger";
-import { pontoSchema, dispositivoSchema } from "./dispositivo.schema";
-import { requirePermission } from "@/lib/auth/middleware";
-import type { AuthUser } from "@/lib/auth/middleware";
+import { requirePermission, type AuthUser } from "@/lib/auth/middleware";
+import {
+  atualizarDispositivoSchema, atualizarPontoSchema, dispositivoSchema, eventoSimuladoSchema,
+  pontoSchema, testeConexaoSchema,
+} from "./dispositivo.schema";
+import { interpretarEventoSimulado, testarAdaptadorSimulado } from "./adaptador-simulado";
 
-const log = createChildLogger({ modulo: "dispositivos" });
+const gerenciar = "gerenciar_contas_permissoes_pontos_dispositivos";
 
-export async function listarPontos({
-  cursor,
-  take = 20,
-  usuario,
-}: {
-  cursor?: string;
-  take?: number;
-  usuario: AuthUser;
-}) {
-  const perm = requirePermission(usuario, "acessar_painel_e_historico");
-  if (perm) return perm;
+const camposPonto = {
+  id: true, codigo: true, nome: true, tipo: true, enderecoIp: true, porta: true, ativo: true,
+} as const;
+const camposDispositivo = {
+  id: true, pontoId: true, tipo: true, modelo: true, firmware: true, numeroSerie: true,
+  macAddress: true, ativo: true, ultimaComunicacao: true, responsavelAcionamento: true,
+  ultimaAtividadeSimulada: true, estadoComunicacaoSimulada: true,
+} as const;
 
-  const pontos = await prisma.ponto.findMany({
-    take: take + 1,
-    cursor: cursor ? { id: cursor } : undefined,
-    skip: cursor ? 1 : 0,
-    include: {
-      dispositivos: true,
-      _count: { select: { acessos: true } },
+type Tx = Prisma.TransactionClient;
+
+function auditar(tx: Tx, usuario: AuthUser, acao: string, entidade: string, entidadeId: string, depois?: Prisma.InputJsonObject) {
+  return tx.auditoria.create({ data: { usuarioId: usuario.usuarioId, acao, entidade, entidadeId, depois } });
+}
+
+async function comUnicidade<T>(executar: () => Promise<T>, mensagem: string) {
+  try {
+    return await executar();
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return { error: mensagem, status: 409 } as const;
+    }
+    throw error;
+  }
+}
+
+async function obterPonto(tx: Tx, id: string) {
+  // Impede que o vínculo ou a atividade seja aceito enquanto o ponto é desativado.
+  await tx.$queryRaw`SELECT id FROM pontos WHERE id = ${id} FOR SHARE`;
+  return tx.ponto.findUnique({ where: { id }, select: camposPonto });
+}
+
+async function obterDispositivo(tx: Tx, id: string) {
+  // Os fluxos de alteração e recepção usam sempre a ordem dispositivo -> ponto.
+  await tx.$queryRaw`SELECT id FROM dispositivos WHERE id = ${id} FOR UPDATE`;
+  return tx.dispositivo.findUnique({ where: { id }, select: camposDispositivo });
+}
+
+type Pagina = { cursor?: string; take?: number; usuario: AuthUser };
+
+export async function listarPontos({ cursor, take = 20, usuario }: Pagina) {
+  if (!usuario.permissoes.includes(gerenciar)) {
+    const perm = requirePermission(usuario, "acessar_painel_e_historico");
+    if (perm) return perm;
+  }
+
+  const registros = await prisma.ponto.findMany({
+    take: take + 1, cursor: cursor ? { id: cursor } : undefined, skip: cursor ? 1 : 0,
+    select: {
+      ...camposPonto,
+      dispositivos: {
+        where: { ativo: true }, orderBy: { id: "asc" },
+        select: { id: true, tipo: true, modelo: true, firmware: true, ultimaComunicacao: true },
+      },
     },
     orderBy: [{ nome: "asc" }, { id: "asc" }],
   });
-
-  const nextCursor = pontos.length > take ? pontos[take - 1]?.id : undefined;
-  const data = pontos.slice(0, take);
-
-  return {
-    pontos: data.map((p) => ({
-      id: p.id,
-      codigo: p.codigo,
-      nome: p.nome,
-      tipo: p.tipo,
-      enderecoIp: p.enderecoIp ?? null,
-      porta: p.porta ?? null,
-      ativo: p.ativo,
-      dispositivos: p.dispositivos.filter((d) => d.ativo).map((d) => ({
-        id: d.id,
-        tipo: d.tipo,
-        modelo: d.modelo,
-        firmware: d.firmware ?? null,
-        ultimaComunicacao: d.ultimaComunicacao?.toISOString() ?? null,
-      })),
-    })),
-    total: data.length,
-    nextCursor,
-  };
+  const pontos = registros.slice(0, take);
+  return { pontos, total: pontos.length, nextCursor: registros.length > take ? pontos.at(-1)?.id : undefined };
 }
 
-export async function listarDispositivos({ cursor, take, usuario }: {
-  cursor?: string;
-  take: number;
-  usuario: AuthUser;
-}) {
-  const perm = requirePermission(usuario, "gerenciar_contas_permissoes_pontos_dispositivos");
+export async function listarDispositivos({ cursor, take = 20, usuario }: Pagina) {
+  const perm = requirePermission(usuario, gerenciar);
   if (perm) return perm;
-
-  const devices = await prisma.dispositivo.findMany({
-    orderBy: [{ tipo: "asc" }, { id: "asc" }],
-    take: take + 1,
-    cursor: cursor ? { id: cursor } : undefined,
-    skip: cursor ? 1 : 0,
-    select: {
-      id: true, pontoId: true, tipo: true, modelo: true,
-      firmware: true, ativo: true, ultimaComunicacao: true,
-    },
+  const registros = await prisma.dispositivo.findMany({
+    take: take + 1, cursor: cursor ? { id: cursor } : undefined, skip: cursor ? 1 : 0,
+    select: camposDispositivo, orderBy: [{ tipo: "asc" }, { id: "asc" }],
   });
-  const dispositivos = devices.slice(0, take);
-  return {
-    dispositivos,
-    total: dispositivos.length,
-    nextCursor: devices.length > take ? dispositivos[take - 1]?.id : undefined,
-  };
+  const dispositivos = registros.slice(0, take);
+  return { dispositivos, total: dispositivos.length, nextCursor: registros.length > take ? dispositivos.at(-1)?.id : undefined };
 }
 
-export async function criarPonto(
-  dados: { codigo: string; nome: string; tipo: string; enderecoIp?: string; porta?: number },
-  usuario: AuthUser
-) {
-  const perm = requirePermission(usuario, "gerenciar_contas_permissoes_pontos_dispositivos");
+export async function criarPonto(dados: unknown, usuario: AuthUser) {
+  const perm = requirePermission(usuario, gerenciar);
   if (perm) return perm;
-
   const parsed = pontoSchema.safeParse(dados);
-  if (!parsed.success) {
-    return { error: "Dados inválidos", details: parsed.error.flatten().fieldErrors, status: 422 };
-  }
+  if (!parsed.success) return { error: "Dados de ponto inválidos", status: 422 };
 
-  const existente = await prisma.ponto.findUnique({ where: { codigo: parsed.data.codigo } });
-  if (existente) {
-    return { error: "Ponto já cadastrado com este código", status: 409 };
-  }
-
-  const ponto = await prisma.ponto.create({
-    data: {
-      codigo: parsed.data.codigo,
-      nome: parsed.data.nome,
-      tipo: parsed.data.tipo,
-      ativo: parsed.data.ativo,
-      enderecoIp: parsed.data.enderecoIp,
-      porta: parsed.data.porta,
-    },
-  });
-
-  await log.info("Ponto criado", {
-    pontoId: ponto.id,
-    codigo: ponto.codigo,
-    tipo: ponto.tipo,
-    usuarioId: usuario.usuarioId,
-  });
-
-  return { ponto: {
-    id: ponto.id,
-    codigo: ponto.codigo,
-    nome: ponto.nome,
-    tipo: ponto.tipo,
-    ativo: ponto.ativo,
-  }};
+  return comUnicidade(() => prisma.$transaction(async (tx) => {
+    const ponto = await tx.ponto.create({ data: parsed.data, select: camposPonto });
+    await auditar(tx, usuario, "PONTO_CRIADO", "Ponto", ponto.id, { codigo: ponto.codigo, ativo: ponto.ativo });
+    return { ponto };
+  }), "Ponto já cadastrado com este código");
 }
 
-export async function criarDispositivo(
-  dados: { pontoId: string; tipo: string; modelo: string; firmware?: string; numeroSerie?: string; macAddress?: string },
-  usuario: AuthUser
-) {
-  const perm = requirePermission(usuario, "gerenciar_contas_permissoes_pontos_dispositivos");
+export async function atualizarPonto(id: string, dados: unknown, usuario: AuthUser) {
+  const perm = requirePermission(usuario, gerenciar);
   if (perm) return perm;
+  const parsed = atualizarPontoSchema.safeParse(dados);
+  if (!parsed.success) return { error: "Dados de ponto inválidos", status: 422 };
 
+  return comUnicidade(() => prisma.$transaction(async (tx) => {
+    const encontrados = await tx.$queryRaw<{id: string}[]>`SELECT id FROM pontos WHERE id = ${id} FOR UPDATE`;
+    if (!encontrados.length) return { error: "Ponto não encontrado", status: 404 };
+    const ponto = await tx.ponto.update({ where: { id }, data: parsed.data, select: camposPonto });
+    await auditar(tx, usuario, "PONTO_ATUALIZADO", "Ponto", id, { campos: Object.keys(parsed.data), ativo: ponto.ativo });
+    return { ponto };
+  }), "Ponto já cadastrado com este código");
+}
+
+const conflitoAcionador = "O ponto já tem um dispositivo ativo responsável pelo acionamento";
+const lprEmObservacao = { error: "Câmera LPR opera somente em observação", status: 422 };
+
+export async function criarDispositivo(dados: unknown, usuario: AuthUser) {
+  const perm = requirePermission(usuario, gerenciar);
+  if (perm) return perm;
   const parsed = dispositivoSchema.safeParse(dados);
-  if (!parsed.success) {
-    return { error: "Dados inválidos", details: parsed.error.flatten().fieldErrors, status: 422 };
-  }
+  if (!parsed.success) return { error: "Dados de dispositivo inválidos", status: 422 };
+  if (parsed.data.tipo === "HIKVISION_LPR" && parsed.data.responsavelAcionamento) return lprEmObservacao;
 
-  const ponto = await prisma.ponto.findUnique({ where: { id: parsed.data.pontoId } });
-  if (!ponto) {
-    return { error: "Ponto não encontrado", status: 404 };
-  }
-
-  if (!ponto.ativo) return { error: "Ponto inativo", status: 409 };
-
-  const dispositivo = await prisma.dispositivo.create({
-    data: {
-      pontoId: parsed.data.pontoId,
-      tipo: parsed.data.tipo,
-      ativo: parsed.data.ativo,
-      modelo: parsed.data.modelo,
-      firmware: parsed.data.firmware,
-      numeroSerie: parsed.data.numeroSerie,
-      macAddress: parsed.data.macAddress,
-    },
-  });
-
-  await log.info("Dispositivo cadastrado", {
-    dispositivoId: dispositivo.id,
-    pontoId: dispositivo.pontoId,
-    tipo: dispositivo.tipo,
-    modelo: dispositivo.modelo,
-    usuarioId: usuario.usuarioId,
-  });
-
-  return { dispositivo: {
-    id: dispositivo.id,
-    tipo: dispositivo.tipo,
-    modelo: dispositivo.modelo,
-    firmware: dispositivo.firmware ?? null,
-    ativo: dispositivo.ativo,
-  }};
+  return comUnicidade(() => prisma.$transaction(async (tx) => {
+    const ponto = await obterPonto(tx, parsed.data.pontoId);
+    if (!ponto) return { error: "Ponto não encontrado", status: 404 };
+    if (!ponto.ativo) return { error: "Ponto inativo", status: 409 };
+    const dispositivo = await tx.dispositivo.create({ data: parsed.data, select: camposDispositivo });
+    await auditar(tx, usuario, "DISPOSITIVO_CRIADO", "Dispositivo", dispositivo.id, {
+      pontoId: ponto.id, tipo: dispositivo.tipo, responsavelAcionamento: dispositivo.responsavelAcionamento,
+    });
+    return { dispositivo };
+  }), conflitoAcionador);
 }
 
-export async function testarConexaoDispositivo(
-  dispositivoId: string,
-  usuario: AuthUser
-) {
-  const perm = requirePermission(usuario, "gerenciar_contas_permissoes_pontos_dispositivos");
+export async function atualizarDispositivo(id: string, dados: unknown, usuario: AuthUser) {
+  const perm = requirePermission(usuario, gerenciar);
   if (perm) return perm;
+  const parsed = atualizarDispositivoSchema.safeParse(dados);
+  if (!parsed.success) return { error: "Dados de dispositivo inválidos", status: 422 };
 
-  const dispositivo = await prisma.dispositivo.findUnique({
-    where: { id: dispositivoId },
-    include: { ponto: true },
+  return comUnicidade(() => prisma.$transaction(async (tx) => {
+    const atual = await obterDispositivo(tx, id);
+    if (!atual) return { error: "Dispositivo não encontrado", status: 404 };
+    const novo = { ...atual, ...parsed.data };
+    if (novo.tipo === "HIKVISION_LPR" && novo.responsavelAcionamento) return lprEmObservacao;
+    const ponto = await obterPonto(tx, novo.pontoId);
+    if (!ponto) return { error: "Ponto não encontrado", status: 404 };
+    if (!ponto.ativo && (novo.ativo || novo.pontoId !== atual.pontoId)) return { error: "Ponto inativo", status: 409 };
+    const dispositivo = await tx.dispositivo.update({ where: { id }, data: parsed.data, select: camposDispositivo });
+    await auditar(tx, usuario, "DISPOSITIVO_ATUALIZADO", "Dispositivo", id, {
+      campos: Object.keys(parsed.data), pontoId: ponto.id, ativo: dispositivo.ativo,
+      responsavelAcionamento: dispositivo.responsavelAcionamento,
+    });
+    return { dispositivo };
+  }), conflitoAcionador);
+}
+
+export async function testarConexaoDispositivo(dispositivoId: string, usuario: AuthUser, opcoes: unknown = {}) {
+  const perm = requirePermission(usuario, gerenciar);
+  if (perm) return perm;
+  const parsed = testeConexaoSchema.safeParse(opcoes);
+  if (!parsed.success) return { error: "Cenário de comunicação inválido", status: 422 };
+
+  return prisma.$transaction(async (tx) => {
+    const device = await obterDispositivo(tx, dispositivoId);
+    if (!device) return { error: "Dispositivo não encontrado", status: 404 };
+    const ponto = await obterPonto(tx, device.pontoId);
+    if (!device.ativo || !ponto?.ativo) return { error: "Dispositivo ou ponto inativo", status: 409 };
+    const resposta = await testarAdaptadorSimulado(parsed.data.cenario);
+    const timestamp = new Date();
+    await tx.dispositivo.update({
+      where: { id: dispositivoId },
+      data: { estadoComunicacaoSimulada: resposta.estado, ultimaAtividadeSimulada: timestamp },
+    });
+    await auditar(tx, usuario, "TESTE_COMUNICACAO_SIMULADO", "Dispositivo", dispositivoId, { estado: resposta.estado });
+    return { teste: { dispositivoId, ponto: ponto.nome, tipo: device.tipo, simulado: true, timestamp: timestamp.toISOString(), ...resposta } };
   });
+}
 
-  if (!dispositivo) {
-    return { error: "Dispositivo não encontrado", status: 404 };
-  }
+export async function registrarEventoSimulado(dispositivoId: string, dados: unknown, usuario: AuthUser) {
+  const perm = requirePermission(usuario, gerenciar);
+  if (perm) return perm;
+  const parsed = eventoSimuladoSchema.safeParse(dados);
+  if (!parsed.success) return { error: "Evento simulado inválido", status: 422 };
+  const { eventoExterno, horarioOrigem } = parsed.data;
 
-  if (!dispositivo.ativo || !dispositivo.ponto.ativo) {
-    return { error: "Dispositivo ou ponto inativo", status: 409 };
-  }
-
-  const resultado = {
-    dispositivoId,
-    ponto: dispositivo.ponto.nome,
-    tipo: dispositivo.tipo,
-    simulado: true,
-    acessivel: null,
-    latenciaMs: null,
-    timestamp: new Date().toISOString(),
-  };
-
-  await log.info("Teste de comunicação dispositivo", {
-    dispositivoId,
-    ponto: dispositivo.ponto.nome,
-    acessivel: resultado.acessivel,
-    usuarioId: usuario.usuarioId,
+  return prisma.$transaction(async (tx) => {
+    const device = await obterDispositivo(tx, dispositivoId);
+    if (!device) return { error: "Dispositivo não encontrado", status: 404 };
+    const existente = await tx.eventoSimulado.findUnique({
+      where: { dispositivoId_eventoExterno: { dispositivoId, eventoExterno } },
+    });
+    if (existente) return { evento: existente, repetido: true, simulado: true };
+    const ponto = await obterPonto(tx, device.pontoId);
+    if (!device.ativo || !ponto?.ativo) return { error: "Dispositivo ou ponto inativo", status: 409 };
+    const horarioRecebimento = new Date();
+    const evento = await tx.eventoSimulado.create({
+      data: { dispositivoId, pontoId: ponto.id, eventoExterno, horarioOrigem: new Date(horarioOrigem),
+        horarioRecebimento, ...interpretarEventoSimulado(device.tipo, ponto.tipo) },
+    });
+    await tx.dispositivo.update({
+      where: { id: dispositivoId },
+      data: { estadoComunicacaoSimulada: "ONLINE", ultimaAtividadeSimulada: horarioRecebimento },
+    });
+    await auditar(tx, usuario, "EVENTO_SIMULADO", "Dispositivo", dispositivoId, { eventoId: evento.id, pontoId: ponto.id });
+    return { evento, repetido: false, simulado: true };
   });
-
-  return { teste: resultado };
 }

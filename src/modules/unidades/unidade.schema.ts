@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 export const unidadeSchema = z.object({
-  bloco: z.string().min(1, "Bloco é obrigatório").max(10),
-  apartamento: z.string().min(1, "Apartamento é obrigatório").max(10),
+  bloco: z.string().trim().min(1, "Bloco é obrigatório").max(10),
+  apartamento: z.string().trim().min(1, "Apartamento é obrigatório").max(10),
   descricao: z.string().max(200).optional(),
   ativa: z.boolean().default(true),
 });

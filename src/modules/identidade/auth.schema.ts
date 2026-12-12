@@ -1,7 +1,9 @@
 import { z } from "zod";
 
+export const emailContaSchema = z.string().trim().email("Informe um e-mail válido").max(254).toLowerCase();
+
 export const loginSchema = z.object({
-  email: z.string().email("E-mail inválido"),
+  email: emailContaSchema,
   senha: z.string().min(1, "Senha é obrigatória"),
 });
 

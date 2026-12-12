@@ -1,52 +1,19 @@
-import { NextResponse } from "next/server";
-import { requireAuth, addCorsHeaders, buildCorsResponse } from "@/lib/auth/middleware";
+import { buildCorsResponse } from "@/lib/auth/middleware";
+import { lerPagina, responderConfiguracao } from "@/modules/dispositivos/dispositivo.http";
 import { listarDispositivos, criarDispositivo } from "@/modules/dispositivos/dispositivo.service";
 
 export const runtime = "nodejs";
 
-export async function GET(req: Request) {
-  try {
-    const auth = await requireAuth(req);
-    if ("response" in auth) {
-      return addCorsHeaders(auth.response, req);
-    }
-
-    const url = new URL(req.url);
-    const cursor = url.searchParams.get("cursor") || undefined;
-    const take = Number(url.searchParams.get("take") ?? "20");
-    if (!Number.isInteger(take) || take < 1 || take > 100) {
-      return addCorsHeaders(NextResponse.json({ error: "take deve estar entre 1 e 100" }, { status: 422 }), req);
-    }
-    const result = await listarDispositivos({ cursor, take, usuario: auth.user });
-    const response = NextResponse.json(result, { status: "error" in result ? result.status : 200 });
-    return addCorsHeaders(response, req);
-  } catch {
-    return NextResponse.json({ error: "Erro interno do servidor" }, { status: 500 });
-  }
+export function GET(req: Request) {
+  return responderConfiguracao(req, 200, async (usuario) => {
+    const pagina = lerPagina(req);
+    if (!pagina.success) return { error: "take deve estar entre 1 e 100", status: 422 };
+    return listarDispositivos({ ...pagina.data, usuario });
+  });
 }
 
-export async function POST(req: Request) {
-  try {
-    const auth = await requireAuth(req);
-    if ("response" in auth) {
-      return addCorsHeaders(auth.response, req);
-    }
-
-    const body = await req.json().catch(() => null);
-    const result = await criarDispositivo(body, auth.user);
-
-    if ("error" in result) {
-      return addCorsHeaders(
-        NextResponse.json({ error: result.error }, { status: result.status || 400 }),
-        req
-      );
-    }
-
-    const response = NextResponse.json(result, { status: 201 });
-    return addCorsHeaders(response, req);
-  } catch {
-    return NextResponse.json({ error: "Erro interno do servidor" }, { status: 500 });
-  }
+export function POST(req: Request) {
+  return responderConfiguracao(req, 201, async (usuario) => criarDispositivo(await req.json().catch(() => null), usuario));
 }
 
 export const OPTIONS = buildCorsResponse;

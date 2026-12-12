@@ -18,3 +18,45 @@ Use Vitest para domínio e componentes. Teste HTTP, PostgreSQL e Redis em ambien
 | T12 | Bancada | Cada modelo UHF e LPR entrega evento válido. Teste leituras repetidas, faixa adjacente, ausência de foto e reinício do equipamento. |
 
 Validação por tarefa: lint, typecheck, unitários e build. Etapas com migração, autenticação, Redis ou concorrência incluem testes de integração pertinentes. Faça testes em bancada com credenciais temporárias e dados fictícios.
+
+## Z02 — execução de 11/12/2026
+
+Bancada descartável no Docker Desktop, projeto Compose `z02lab`, com Next.js em produção, Nginx 1.28, PostgreSQL 16 e Redis 7. Duas estações Node 22 em contêineres separados acessaram por TLS o Nginx na mesma bridge. O Chrome headless acessou `https://z02.localhost:18443/configuracoes` pelo host com perfil temporário e confiança restrita à chave do certificado de teste. As portas do banco e Redis da bancada foram 15432 e 16379 em loopback.
+
+| Verificação | Resultado observado |
+|---|---|
+| Limite da estação | A (`172.21.0.6`) fez três logins e sete tentativas contra contas fictícias diferentes. A 11ª recebeu 429 com `Retry-After: 297`. B (`172.21.0.7`) entrou com a mesma credencial que havia sido bloqueada em A. As duas estações enviaram `X-Real-IP: 192.0.2.199`. As chaves no Redis e as sessões no PostgreSQL registraram os dois IPs de origem. |
+| Limite da conta | Três logins em A e dois em B aceitaram e-mail com maiúsculas e espaços. Na sexta tentativa, B enviou o e-mail canônico e recebeu 429 com `Retry-After: 897`. O Vitest também verificou expiração real do contador e preservação dos espaços da senha. |
+| Sessão, CORS e CSRF | T05–T07 passaram, incluindo rotação, reuso, revogação, preflight 204 com origem exata, credenciais e `Vary: Origin`, e 403 para origem externa e mutação sem CSRF. Com o Redis da bancada parado, o login via Nginx respondeu 503. |
+| Navegador | O administrador viu Usuários e permissões e obteve 200 em `/api/v1/users`. O porteiro viu a mensagem de permissão e obteve 403 na mesma API. Após sair pela tela, ambos receberam 401 em `/api/v1/auth/me`. |
+| Banco e simuladores | As sete migrações aplicaram em uma base vazia. Em schema descartável, a 0007 reverteu uma colisão com os IDs envolvidos e normalizou os registros após resolução. As integrações administrativas e os adaptadores simulados de equipamentos passaram. A consulta prévia à base configurada encontrou uma conta, zero e-mails fora do formato e zero colisões. |
+
+`pnpm db:migrate:deploy` preparou a base isolada. Com `TEST_DATABASE_URL` nessa base e `TEST_REDIS_URL` no banco lógico 15 do Redis da bancada, `pnpm test` passou em 81 testes de 12 arquivos. `pnpm typecheck` passou. `pnpm lint` passou com avisos de variáveis sem uso em auditoria e no teste de configuração. `pnpm build` passou no Dockerfile de produção, e o Compose iniciou a aplicação saudável.
+
+**Pendências de campo.** Repetir nas duas estações físicas pela origem HTTPS definitiva, com a CA instalada, e verificar os IPs recebidos pelo Nginx após eventual NAT. A homologação física T11 (iDFace Max e SecBox) e T12 (UHF e LPR) permanece pendente por modelo e firmware.
+
+## Z03 — execução de 11/12/2026
+
+Os 38 testes selecionados passaram com `node node_modules/vitest/vitest.mjs run src/modules/atendimento/atendimento.service.test.ts src/modules/pessoas/pessoa.schema.test.ts src/test/portaria.integration.test.ts`. A execução usou `TEST_DATABASE_URL` no PostgreSQL 16 da bancada em loopback na porta 15433 e `TEST_REDIS_URL` no Redis 7, porta 16380, banco lógico 15. A integração criou um schema aleatório e o removeu ao encerrar.
+
+| Verificação | Evidência |
+|---|---|
+| T02 e T03 | Visitantes e prestadores pendentes, negados, cancelados ou expirados tiveram a liberação recusada. A confirmação recusou morador inativo ou de outra unidade com 403. A aprovação exigiu canal, validade futura e ponto de entrada ativo. Uma nova chegada criou outra pendência. |
+| T04 | Duas chamadas simultâneas ao Route Handler `POST /api/v1/access-points/{id}/release` para a mesma chegada produziram 200 e 409. O banco registrou uma intenção de liberação. Uma tentativa anterior fora do escopo retornou 403 e preservou a autorização. O histórico distinguiu o morador confirmador do operador. |
+| T08 | `POST /api/v1/pessoas/busca` validou CPF exato no corpo, nome, bloco e apartamento, placa e tag com paginação. A busca e `GET /api/v1/pessoas` devolveram CPF mascarado. O PATCH de desativação preservou o documento. |
+| Migração e destino | Um atendimento gravado após a 0007 exibiu “Destino não informado” com a 0008. Uma chegada de prestador sem destino recebeu 422. O fluxo completo registrou “Casa de máquinas” com a unidade responsável em campo próprio. |
+| Permissões e auditoria | O porteiro selecionou unidades ativas e recebeu 403 ao tentar administrá-las ou consultar auditoria. Criação, edição e desativação de pessoas e unidades registraram o operador. A falha induzida na inserção da auditoria desfez ambas as alterações cadastrais. |
+
+### T10 no navegador
+
+O Chrome headless acessou o Next.js em `http://127.0.0.1:13003` com perfil temporário e conta fictícia de porteiro com escopo em um ponto. O operador entrou por Configurações, buscou por nome, cadastrou e editou um prestador e abriu sua ficha a partir da busca. Na chegada, selecionou o bloco T, apartamento 210, o destino “Casa de máquinas” e a entrada “Portaria T10”.
+
+Na fila, a tela recusou uma validade passada. Com validade futura, o operador registrou a aprovação da moradora por interfone, selecionou o ponto e informou o motivo da liberação. O histórico mostrou o horário, a moradora, o porteiro e uma intenção registrada. Ao abrir nova chegada para o mesmo prestador, a fila e o histórico exibiram “Aguardando morador”.
+
+Enter abriu o cadastro, Tab moveu o foco para o tipo de pessoa e Escape devolveu o foco ao botão de decisão. O seletor do ponto recebeu foco ao abrir a liberação. O menor contraste de texto observado nas amostras de botões, títulos, campos, alertas e estados foi 7,31:1 no tema Dia e 6,75:1 no tema Noite.
+
+A intenção de liberação foi validada com dados fictícios. Os testes dos adaptadores simulados passaram. A homologação de acionamento e passagem física com iDFace Max e SecBox (T11) e de leituras UHF e LPR (T12) segue pendente por modelo e firmware.
+
+### Verificações finais
+
+`pnpm db:migrate:deploy` aplicou as oito migrações na base descartável. `pnpm test` passou com 92 testes em 13 arquivos. `pnpm typecheck`, `pnpm build` e `git diff --check` passaram. `pnpm lint` concluiu com aviso de variável sem uso em `src/lib/config.test.ts`, além dos avisos da configuração do Next.js. A validação do OpenAPI resolveu as 305 referências internas e conferiu 16 operações da etapa contra os arquivos de rotas.

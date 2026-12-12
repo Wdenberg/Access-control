@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { pessoaSchema, cpfSchema, unidadeSchema } from "./pessoa.schema";
+import { pessoaSchema, cpfSchema, mascararCpf, unidadeSchema } from "./pessoa.schema";
 
 describe("Pessoa Schema", () => {
   it("deve validar morador com dados válidos", () => {
@@ -9,6 +9,7 @@ describe("Pessoa Schema", () => {
       cpf: "123.456.789-00",
       email: "joao@email.com",
       telefone: "(11) 99999-9999",
+      unidadeId: "unidade-ficticia",
       ativo: true,
     });
 
@@ -76,6 +77,11 @@ describe("Pessoa Schema", () => {
 });
 
 describe("CPF Schema", () => {
+  it("T08 — mascara as pontas do CPF e preserva a ausência de documento", () => {
+    expect(mascararCpf("123.456.789-00")).toBe("***.456.789-**");
+    expect(mascararCpf("12345678900")).toBe("***.456.789-**");
+    expect(mascararCpf(null)).toBeNull();
+  });
   it("deve validar CPF com formatação", () => {
     const result = cpfSchema.safeParse("123.456.789-00");
     expect(result.success).toBe(true);

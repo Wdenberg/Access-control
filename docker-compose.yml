@@ -1,4 +1,19 @@
 services:
+  nginx:
+    image: nginx:1.28-alpine
+    ports:
+      - "443:443"
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${TLS_CERT_FILE:-./data/tls/fullchain.pem}:/etc/nginx/tls/fullchain.pem:ro
+      - ${TLS_KEY_FILE:-./data/tls/privkey.pem}:/etc/nginx/tls/privkey.pem:ro
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - zartdomus-network
+
   app:
     build:
       context: .
@@ -6,13 +21,14 @@ services:
       target: runner
     image: zartdomus:latest
     container_name: zartdomus-app
-    ports:
-      - "3000:3000"
+    expose:
+      - "3000"
     environment:
       - NODE_ENV=production
       - DATABASE_URL=postgresql://postgres:postgres@db:5432/zartdomus?schema=public
       - REDIS_URL=redis://redis:6379
-      - APP_URL=${APP_URL:-http://localhost:3000}
+      - APP_URL=${LAN_APP_URL:-https://zartdomus.lan}
+      - TRUST_PROXY_IP=true
     env_file:
       - .env
     depends_on:
@@ -42,7 +58,7 @@ services:
     image: postgres:16-alpine
     container_name: zartdomus-db
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     environment:
       - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=postgres
@@ -63,7 +79,7 @@ services:
     image: redis:7-alpine
     container_name: zartdomus-redis
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
     volumes:
       - redis-data:/data

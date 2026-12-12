@@ -228,6 +228,7 @@ model Ponto {
   atualizadoEm  DateTime     @updatedAt
 
   observacoesSimuladas ObservacaoVeicular[]
+  eventosSimulados EventoSimulado[]
   dispositivos  Dispositivo[]
   acessos       Acesso[]
   atendimentos  Atendimento[]
@@ -253,12 +254,16 @@ model Dispositivo {
   macAddress    String?
   ativo         Boolean          @default(true)
   ultimaComunicacao DateTime?
+  ultimaAtividadeSimulada DateTime?
+  estadoComunicacaoSimulada String?
+  responsavelAcionamento Boolean @default(false)
   configuracao  Json?
   criadoEm      DateTime         @default(now())
   atualizadoEm  DateTime         @updatedAt
 
   ponto         Ponto            @relation(fields: [pontoId], references: [id], onDelete: Cascade)
   observacoesSimuladas ObservacaoVeicular[]
+  eventosSimulados EventoSimulado[]
   acessos       Acesso[]
 
   @@index([pontoId])
@@ -341,6 +346,7 @@ model Atendimento {
   pontoId               String
   status                AtendimentoStatus @default(AGUARDANDO_MORADOR)
   canalConfirmacao      String?
+  destinoServico        String?
   confirmadoPor         String?
   confirmadoEm          DateTime?
   validadeInicio        DateTime?
@@ -407,6 +413,23 @@ model Auditoria {
   @@index([entidade, entidadeId])
   @@index([criadoEm])
   @@map("auditoria")
+}
+
+model EventoSimulado {
+  id                 String      @id @default(cuid())
+  dispositivoId      String
+  pontoId            String
+  eventoExterno      String
+  tipo               String
+  sentido            Sentido
+  horarioOrigem      DateTime
+  horarioRecebimento DateTime    @default(now())
+  dispositivo        Dispositivo @relation(fields: [dispositivoId], references: [id], onDelete: Restrict)
+  ponto              Ponto       @relation(fields: [pontoId], references: [id], onDelete: Restrict)
+
+  @@unique([dispositivoId, eventoExterno])
+  @@index([pontoId, horarioRecebimento])
+  @@map("eventos_simulados")
 }
 
 model ObservacaoVeicular {

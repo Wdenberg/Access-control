@@ -5,6 +5,7 @@ export const atendimentoSchema = z.object({
   visitanteId: z.string().min(1).optional(),
   unidadeResponsavelId: z.string().min(1),
   pontoId: z.string().min(1),
+  destinoServico: z.string().trim().min(1).max(300).optional(),
   canalConfirmacao: z.string().optional(),
   pontosElegiveis: z.array(z.string()).default([]),
   observacoes: z.string().optional(),

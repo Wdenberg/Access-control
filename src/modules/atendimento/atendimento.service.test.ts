@@ -65,6 +65,15 @@ it("T02 exige o escopo concedido ao operador", async () => {
 
 describe("T03 confirmação por chegada", () => {
   beforeEach(() => tx.atendimento.findUnique.mockResolvedValue({ ...visita, status: "AGUARDANDO_MORADOR" }));
+  it.each([
+    { validadeFim: undefined },
+    { validadeFim: agora.toISOString() },
+    { pontosElegiveis: [] },
+    { canalConfirmacao: " " },
+  ])("exige canal, validade futura e entradas elegíveis para aprovar (%j)", async campos => {
+    expect(await registrarConfirmacao("visita", { ...confirmacao, ...campos }, operador)).toMatchObject({ status: 422 });
+    expect(tx.atendimento.update).not.toHaveBeenCalled();
+  });
   it("valida morador ativo na unidade previamente registrada e audita o operador separadamente", async () => {
     await registrarConfirmacao("visita", confirmacao, operador);
     expect(tx.pessoa.findFirst).toHaveBeenCalledWith({ where: { id: "morador", tipo: "MORADOR", ativo: true, unidadeId: "unidade", unidade: { ativa: true } } });

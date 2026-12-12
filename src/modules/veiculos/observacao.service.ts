@@ -21,6 +21,7 @@ export async function registrarObservacao(dispositivoId: string, dados: unknown,
   const { eventoExterno, faixa, horarioOrigem } = parsed.data;
 
   return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM dispositivos WHERE id = ${dispositivoId} FOR UPDATE`;
     const device = await tx.dispositivo.findUnique({ where: { id: dispositivoId } });
     if (!device) return { error: "Dispositivo não encontrado", status: 404 };
     const { pontoId } = device;
@@ -77,12 +78,21 @@ export async function registrarObservacao(dispositivoId: string, dados: unknown,
         resultado = par.veiculoId === veiculoId ? "CORRELACIONADO" : "DIVERGENCIA";
       }
     }
+    const horarioRecebimento = new Date();
     const observacao = await tx.observacaoVeicular.create({
-      data: { dispositivoId, eventoExterno, pontoId, faixa, horarioOrigem, tipo, valor, veiculoId, resultado, parId },
+      data: { dispositivoId, eventoExterno, pontoId, faixa, horarioOrigem, horarioRecebimento, tipo, valor, veiculoId, resultado, parId },
     });
     if (parId) {
       await tx.observacaoVeicular.update({ where: { id: parId }, data: { resultado, parId: observacao.id } });
     }
+    await tx.dispositivo.update({
+      where: { id: dispositivoId },
+      data: { ultimaAtividadeSimulada: horarioRecebimento, estadoComunicacaoSimulada: "ONLINE" },
+    });
+    await tx.auditoria.create({
+      data: { usuarioId: usuario.usuarioId, acao: "OBSERVACAO_VEICULAR_SIMULADA", entidade: "Dispositivo",
+        entidadeId: dispositivoId, depois: { observacaoId: observacao.id, pontoId } },
+    });
     return { observacao, repetido: false, simulado: true };
   });
 }

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ZartDomus API
-  version: "0.2.0"
+  version: "0.4.0"
   description: API para controle de acesso local de condomínio
   contact:
     name: ZartDomus Team
@@ -23,6 +23,8 @@ tags:
     description: Atendimentos e confirmações de morador
   - name: veiculos
     description: Veículos e tags UHF
+  - name: contas
+    description: Contas e permissões individuais
   - name: dispositivos
     description: Dispositivos e pontos de acesso
   - name: auditoria
@@ -37,6 +39,13 @@ components:
     ErrorResponse:
       type: object
       properties:
+        code:
+          type: string
+          description: Código estável nas rotas de configurações.
+        requestId:
+          type: string
+          format: uuid
+          description: Identificador da requisição nas rotas de configurações.
         error:
           type: string
         details:
@@ -60,158 +69,475 @@ components:
           type: array
           items:
             type: string
+    UnidadeResumo:
+      type: [object, "null"]
+      properties:
+        id: { type: string }
+        bloco: { type: string }
+        apartamento: { type: string }
+    UnidadeAlteracao:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        bloco: { type: string, minLength: 1, maxLength: 10 }
+        apartamento: { type: string, minLength: 1, maxLength: 10 }
+        descricao: { type: string, maxLength: 200 }
+        ativa: { type: boolean }
+    UnidadeCadastro:
+      allOf:
+        - { $ref: '#/components/schemas/UnidadeAlteracao' }
+        - { type: object, required: [bloco, apartamento] }
     UnidadeDTO:
       type: object
+      required: [id, bloco, apartamento, ativa]
       properties:
-        id:
+        id: { type: string }
+        bloco: { type: string }
+        apartamento: { type: string }
+        descricao: { type: [string, "null"] }
+        ativa: { type: boolean }
+        criadoEm: { type: string, format: date-time }
+        atualizadoEm: { type: string, format: date-time }
+        moradoresCount: { type: integer }
+        veiculosCount: { type: integer }
+    PessoaTipo:
+      type: string
+      enum: [MORADOR, VISITANTE, PRESTADOR]
+    PessoaCadastro:
+      type: object
+      required: [tipo, nome]
+      properties:
+        tipo: { $ref: '#/components/schemas/PessoaTipo' }
+        nome: { type: string, minLength: 2, maxLength: 100 }
+        cpf: { type: string, pattern: '^\d{3}\.\d{3}\.\d{3}-\d{2}$', writeOnly: true }
+        email: { type: string, format: email }
+        telefone: { type: string }
+        unidadeId: { type: string, minLength: 1, description: Unidade ativa do morador. }
+        ativo: { type: boolean, default: true }
+      if:
+        properties:
+          tipo: { const: MORADOR }
+      then:
+        required: [unidadeId]
+      else:
+        not: { required: [unidadeId] }
+    PessoaAlteracao:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        nome: { type: string, minLength: 2, maxLength: 100 }
+        cpf: { type: [string, "null"], pattern: '^\d{3}\.\d{3}\.\d{3}-\d{2}$', writeOnly: true }
+        email: { type: [string, "null"], format: email }
+        telefone: { type: [string, "null"] }
+        unidadeId: { type: string, minLength: 1, description: Apenas para morador. }
+        ativo: { type: boolean }
+    BuscaPessoas:
+      type: object
+      additionalProperties: false
+      description: Os filtros são cumulativos. Mantenha os filtros ao enviar o próximo cursor.
+      properties:
+        nome: { type: string, minLength: 1, maxLength: 100 }
+        bloco: { type: string, minLength: 1, maxLength: 100 }
+        apartamento: { type: string, minLength: 1, maxLength: 100 }
+        placa: { type: string, minLength: 1, maxLength: 100 }
+        tag: { type: string, minLength: 1, maxLength: 100 }
+        cpf:
           type: string
-        bloco:
-          type: string
-        apartamento:
-          type: string
-        descricao:
-          type: [string, "null"]
-        ativa:
-          type: boolean
-        criadoEm:
-          type: string
-          format: date-time
-        atualizadoEm:
-          type: string
-          format: date-time
-    PessoaDTO:
+          writeOnly: true
+          pattern: '^(?:\d{11}|\d{3}\.\d{3}\.\d{3}-\d{2})$'
+          description: Correspondência exata. Envie o CPF apenas no corpo da consulta.
+        tipo: { $ref: '#/components/schemas/PessoaTipo' }
+        unidadeId: { type: string, minLength: 1, maxLength: 100 }
+        ativo: { type: boolean }
+        cursor: { type: string, minLength: 1, maxLength: 100 }
+        take: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    PessoaResumo:
       type: object
       properties:
-        id:
-          type: string
-        tipo:
-          type: string
-          enum: [MORADOR, VISITANTE, PRESTADOR]
-        nome:
-          type: string
-        cpfMascarado:
-          type: [string, "null"]
-        email:
-          type: [string, "null"]
-        telefone:
-          type: [string, "null"]
-        fotoUrl:
-          type: [string, "null"]
-        ativo:
-          type: boolean
-        unidade:
-          type: object
+        id: { type: string }
+        nome: { type: string }
+        tipo: { $ref: '#/components/schemas/PessoaTipo' }
+        cpfMascarado: { type: [string, "null"] }
+    PessoaDTO:
+      allOf:
+        - { $ref: '#/components/schemas/PessoaResumo' }
+        - type: object
           properties:
-            id:
-              type: string
-            bloco:
-              type: string
-            apartamento:
-              type: string
-        credenciais:
+            email: { type: [string, "null"] }
+            telefone: { type: [string, "null"] }
+            fotoUrl: { type: [string, "null"] }
+            ativo: { type: boolean }
+            unidade: { $ref: '#/components/schemas/UnidadeResumo' }
+            veiculos: { type: array, items: { $ref: '#/components/schemas/VeiculoDTO' } }
+            credenciais:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: string }
+                  tipo: { type: string }
+                  ativa: { type: boolean }
+    VeiculoCadastro:
+      type: object
+      required: [placa, proprietarioId]
+      properties:
+        placa:
+          type: string
+          pattern: '^[a-zA-Z]{3}-?[0-9][a-zA-Z0-9][0-9]{2}$'
+          description: Placa brasileira tradicional ou Mercosul. A gravação usa maiúsculas e remove o hífen.
+        proprietarioId: { type: string, minLength: 1, description: ID do morador ativo. }
+        unidadeId: { type: string, description: "Se informado, deve coincidir com a unidade do morador." }
+        marca: { type: string }
+        modelo: { type: string }
+        cor: { type: string }
+        ativo: { type: boolean, default: true }
+    TagCadastro:
+      type: object
+      required: [tag]
+      properties:
+        tag: { type: string, minLength: 1 }
+        ativa: { type: boolean, default: true }
+    TagDTO:
+      type: object
+      required: [id, tag, ativa]
+      properties:
+        id: { type: string }
+        tag: { type: string }
+        ativa: { type: boolean }
+    VeiculoDTO:
+      type: object
+      required: [id, placa, ativo]
+      properties:
+        id: { type: string }
+        placa: { type: string }
+        marca: { type: [string, "null"] }
+        modelo: { type: [string, "null"] }
+        cor: { type: [string, "null"] }
+        ativo: { type: boolean }
+        tags: { type: array, items: { $ref: '#/components/schemas/TagDTO' }, description: Tags ativas nas consultas. }
+        proprietario: { $ref: '#/components/schemas/PessoaResumo' }
+        unidade: { $ref: '#/components/schemas/UnidadeResumo' }
+    PontoAtendimento:
+      type: object
+      required: [id, nome, tipo]
+      properties:
+        id: { type: string }
+        nome: { type: string }
+        tipo: { type: string }
+        liberacaoPermitida:
+          type: boolean
+          description: Na lista de pontos, indica permissão e escopo do operador. A liberação também depende do atendimento.
+    Chegada:
+      type: object
+      required: [pessoaId, unidadeResponsavelId, pontoId]
+      properties:
+        pessoaId: { type: string, minLength: 1, description: ID do visitante ou prestador ativo. }
+        visitanteId:
+          type: string
+          minLength: 1
+          description: Vínculo legado. Se diferente de pessoaId, identifica a pessoa temporária e pessoaId identifica um morador ativo da unidade.
+        unidadeResponsavelId: { type: string, minLength: 1 }
+        pontoId: { type: string, minLength: 1, description: Ponto de entrada ativo. }
+        destinoServico:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: Obrigatório para prestadores, inclusive em área comum. A unidade responsável é informada separadamente.
+        observacoes: { type: string }
+    AtendimentoStatus:
+      type: string
+      enum: [AGUARDANDO_MORADOR, AUTORIZADO, NEGADO, EXPIRADO, CANCELADO]
+    Confirmacao:
+      type: object
+      required: [unidadeResponsavelId, moradorId, canalConfirmacao]
+      properties:
+        unidadeResponsavelId: { type: string, minLength: 1 }
+        moradorId: { type: string, minLength: 1, description: Morador ativo da unidade responsável. }
+        canalConfirmacao: { type: string, minLength: 1 }
+        decisao: { type: string, enum: [AUTORIZADO, NEGADO], default: AUTORIZADO }
+        validadeFim: { type: string, format: date-time, description: Prazo futuro explícito com fuso horário. }
+        pontosElegiveis: { type: array, items: { type: string, minLength: 1 } }
+      if:
+        properties:
+          decisao: { const: AUTORIZADO }
+      then:
+        required: [validadeFim, pontosElegiveis]
+        properties:
+          pontosElegiveis: { minItems: 1, description: Apenas pontos ativos de entrada pedestre ou veicular. }
+    LiberacaoManual:
+      type: object
+      required: [atendimentoId, motivo]
+      properties:
+        atendimentoId: { type: string, minLength: 1 }
+        motivo: { type: string, minLength: 1, maxLength: 500 }
+    Participante:
+      type: [object, "null"]
+      properties:
+        id: { type: string }
+        nome: { type: string }
+    AtendimentoDTO:
+      type: object
+      required: [id, status, pessoa, ponto, criadoEm]
+      properties:
+        id: { type: string }
+        status: { $ref: '#/components/schemas/AtendimentoStatus' }
+        criadoEm: { type: string, format: date-time }
+        pessoa: { $ref: '#/components/schemas/PessoaResumo' }
+        visitante:
+          oneOf:
+            - { $ref: '#/components/schemas/PessoaResumo' }
+            - { type: "null" }
+        unidadeResponsavel: { $ref: '#/components/schemas/UnidadeResumo' }
+        ponto: { $ref: '#/components/schemas/PontoAtendimento' }
+        destinoServico: { type: [string, "null"], description: "Para prestador legado sem destino, exibe “Destino não informado”." }
+        decisao: { type: [string, "null"], enum: [AUTORIZADO, NEGADO, null] }
+        canalConfirmacao: { type: [string, "null"] }
+        confirmadoPor: { type: [string, "null"], description: ID do morador que decidiu. }
+        confirmadoEm: { type: [string, "null"], format: date-time }
+        moradorConfirmador: { $ref: '#/components/schemas/Participante' }
+        operadorConfirmacao: { $ref: '#/components/schemas/Participante' }
+        pontosElegiveis: { type: array, items: { type: string } }
+        validadeFim: { type: [string, "null"], format: date-time }
+        intencaoLiberacao:
+          type: [object, "null"]
+          description: Registro da intenção de entrada, independente da evidência de passagem física.
+          properties:
+            id: { type: string }
+            operadorId: { type: string }
+            pontoId: { type: [string, "null"] }
+            criadoEm: { type: string, format: date-time }
+        liberacoesNegadas:
           type: array
           items:
             type: object
             properties:
-              id:
-                type: string
-              tipo:
-                type: string
-              valor:
-                type: string
-              ativa:
-                type: boolean
-    AtendimentoDTO:
+              criadoEm: { type: string, format: date-time }
+              pontoId: { type: [string, "null"] }
+              razao: { type: [string, "null"] }
+    ChegadaDTO:
       type: object
+      required: [id, status, pessoaId, pontoId, criadoEm]
       properties:
-        id:
-          type: string
-        status:
-          type: string
-          enum: [AGUARDANDO_MORADOR, AUTORIZADO, NEGADO, EXPIRADO, CANCELADO]
-        canalConfirmacao:
-          type: [string, "null"]
-        pontosElegiveis:
-          type: array
-          items:
-            type: string
-        validadeFim:
-          type: [string, "null"]
-          format: date-time
-        criadoEm:
-          type: string
-          format: date-time
-        pessoa:
-          type: object
-          properties:
-            id:
-              type: string
-            nome:
-              type: string
-            cpfMascarado:
-              type: [string, "null"]
-            tipo:
-              type: string
-        unidadeResponsavel:
-          type: object
-          properties:
-            id:
-              type: string
-            bloco:
-              type: string
-            apartamento:
-              type: string
-    VeiculoDTO:
+        id: { type: string }
+        pessoaId: { type: string }
+        pontoId: { type: string }
+        status: { type: string, const: AGUARDANDO_MORADOR }
+        criadoEm: { type: string, format: date-time }
+        destinoServico: { type: [string, "null"] }
+    ConfirmacaoDTO:
       type: object
+      required: [id, status, confirmadoPor, confirmadoEm]
       properties:
-        id:
-          type: string
-        placa:
-          type: string
-        marca:
-          type: [string, "null"]
-        modelo:
-          type: [string, "null"]
-        cor:
-          type: [string, "null"]
-        ativo:
-          type: boolean
+        id: { type: string }
+        status: { type: string, enum: [AUTORIZADO, NEGADO] }
+        canalConfirmacao: { type: string }
+        pontosElegiveis: { type: array, items: { type: string } }
+        confirmadoPor: { type: string }
+        confirmadoEm: { type: string, format: date-time }
+    PaginaPessoas:
+      type: object
+      required: [pessoas, total]
+      properties:
+        pessoas: { type: array, items: { $ref: '#/components/schemas/PessoaDTO' } }
+        total: { type: integer, description: Quantidade de itens na página. }
+        nextCursor: { type: string }
+    PaginaUnidades:
+      type: object
+      required: [unidades, total]
+      properties:
+        unidades: { type: array, items: { $ref: '#/components/schemas/UnidadeDTO' } }
+        total: { type: integer, description: Quantidade de itens na página. }
+        nextCursor: { type: string }
+    PaginaAtendimentos:
+      type: object
+      required: [atendimentos, total]
+      properties:
+        atendimentos: { type: array, items: { $ref: '#/components/schemas/AtendimentoDTO' } }
+        total: { type: integer, description: Quantidade de itens na página. }
+        nextCursor: { type: string }
+    PaginaVeiculos:
+      type: object
+      required: [veiculos, total]
+      properties:
+        veiculos: { type: array, items: { $ref: '#/components/schemas/VeiculoDTO' } }
+        total: { type: integer, description: Quantidade de itens na página. }
+        nextCursor: { type: string }
+    PaginaAuditoria:
+      type: object
+      required: [auditoria, total]
+      properties:
+        auditoria: { type: array, items: { $ref: '#/components/schemas/AuditoriaDTO' } }
+        total: { type: integer, description: Quantidade de itens na página. }
+        nextCursor: { type: string }
+    ContaAlteracao:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        nome: { type: string, minLength: 1, maxLength: 160 }
+        email: { type: string, format: email, maxLength: 254 }
+        senha: { type: string, format: password, writeOnly: true, minLength: 12, maxLength: 128 }
+        papel: { type: string, enum: [administrador, porteiro, operador] }
+        ativo: { type: boolean }
+        permissoes: { type: array, items: { type: string } }
+    ContaCadastro:
+      allOf:
+        - { $ref: '#/components/schemas/ContaAlteracao' }
+        - type: object
+          required: [nome, email, senha, papel, permissoes]
+    PontoAlteracao:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        codigo: { type: string, minLength: 1 }
+        nome: { type: string, minLength: 1 }
+        tipo: { type: string, enum: [ENTRADA_PEDESTRE, SAIDA_PEDESTRE, ENTRADA_VEICULAR, SAIDA_VEICULAR, MISTO] }
+        enderecoIp: { type: [string, 'null'], description: IPv4 ou IPv6 }
+        porta: { type: [integer, 'null'], minimum: 1, maximum: 65535 }
+        ativo: { type: boolean }
+    PontoCadastro:
+      allOf:
+        - { $ref: '#/components/schemas/PontoAlteracao' }
+        - type: object
+          required: [codigo, nome, tipo]
+    DispositivoAlteracao:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        pontoId: { type: string, minLength: 1 }
+        tipo: { type: string, enum: [IDFACE_MAX, IDFACE, IDUHF_LITE, IDUHF, HIKVISION_LPR, SECBOX, OUTRO] }
+        modelo: { type: string, minLength: 1 }
+        firmware: { type: [string, 'null'] }
+        numeroSerie: { type: [string, 'null'] }
+        macAddress: { type: [string, 'null'] }
+        ativo: { type: boolean }
+        responsavelAcionamento: { type: boolean }
+    DispositivoCadastro:
+      allOf:
+        - { $ref: '#/components/schemas/DispositivoAlteracao' }
+        - type: object
+          required: [pontoId, tipo, modelo]
     DispositivoDTO:
       type: object
+      required: [id, pontoId, tipo, modelo, firmware, numeroSerie, macAddress, ativo, responsavelAcionamento, ultimaComunicacao, ultimaAtividadeSimulada, estadoComunicacaoSimulada]
       properties:
-        id:
-          type: string
-        tipo:
-          type: string
-        modelo:
-          type: string
-        firmware:
-          type: [string, "null"]
-        ativo:
-          type: boolean
-        ultimaComunicacao:
-          type: [string, "null"]
-          format: date-time
+        id: { type: string }
+        pontoId: { type: string, minLength: 1 }
+        tipo: { type: string, enum: [IDFACE_MAX, IDFACE, IDUHF_LITE, IDUHF, HIKVISION_LPR, SECBOX, OUTRO] }
+        modelo: { type: string, minLength: 1 }
+        firmware: { type: [string, 'null'] }
+        numeroSerie: { type: [string, 'null'] }
+        macAddress: { type: [string, 'null'] }
+        ativo: { type: boolean }
+        responsavelAcionamento: { type: boolean }
+        ultimaComunicacao: { type: [string, 'null'], format: date-time }
+        ultimaAtividadeSimulada: { type: [string, 'null'], format: date-time }
+        estadoComunicacaoSimulada: { enum: [ONLINE, TIMEOUT, null] }
     PontoDTO:
       type: object
+      required: [id, codigo, nome, tipo, enderecoIp, porta, ativo]
       properties:
-        id:
-          type: string
-        codigo:
-          type: string
-        nome:
-          type: string
-        tipo:
-          type: string
-        enderecoIp:
-          type: [string, "null"]
-        porta:
-          type: [integer, "null"]
-        ativo:
-          type: boolean
+        id: { type: string }
+        codigo: { type: string, minLength: 1 }
+        nome: { type: string, minLength: 1 }
+        tipo: { type: string, enum: [ENTRADA_PEDESTRE, SAIDA_PEDESTRE, ENTRADA_VEICULAR, SAIDA_VEICULAR, MISTO] }
+        enderecoIp: { type: [string, 'null'], description: IPv4 ou IPv6 }
+        porta: { type: [integer, 'null'], minimum: 1, maximum: 65535 }
+        ativo: { type: boolean }
+    DispositivoResumo:
+      type: object
+      required: [id, tipo, modelo, firmware, ultimaComunicacao]
+      properties:
+        id: { type: string }
+        tipo: { type: string, enum: [IDFACE_MAX, IDFACE, IDUHF_LITE, IDUHF, HIKVISION_LPR, SECBOX, OUTRO] }
+        modelo: { type: string }
+        firmware: { type: [string, 'null'] }
+        ultimaComunicacao: { type: [string, 'null'], format: date-time }
+    PontoComDispositivos:
+      allOf:
+        - { $ref: '#/components/schemas/PontoDTO' }
+        - type: object
+          required: [dispositivos]
+          properties:
+            dispositivos: { type: array, items: { $ref: '#/components/schemas/DispositivoResumo' } }
+    EventoSimuladoEntrada:
+      type: object
+      additionalProperties: false
+      required: [eventoExterno, horarioOrigem]
+      properties:
+        eventoExterno: { type: string, minLength: 1, maxLength: 128 }
+        horarioOrigem: { type: string, format: date-time }
+    EventoSimulado:
+      type: object
+      required: [id, dispositivoId, pontoId, eventoExterno, tipo, sentido, horarioOrigem, horarioRecebimento]
+      properties:
+        id: { type: string }
+        dispositivoId: { type: string }
+        pontoId: { type: string }
+        eventoExterno: { type: string }
+        tipo: { type: string, enum: [FACIAL, TAG, PLACA, ATIVIDADE] }
+        sentido: { type: string, enum: [ENTRADA, SAIDA, DESCONHECIDO] }
+        horarioOrigem: { type: string, format: date-time }
+        horarioRecebimento: { type: string, format: date-time }
+    RegistroSimulado:
+      type: object
+      required: [evento, repetido, simulado]
+      properties:
+        evento: { $ref: '#/components/schemas/EventoSimulado' }
+        repetido: { type: boolean }
+        simulado: { const: true }
+    CenarioSimulado:
+      type: object
+      additionalProperties: false
+      properties:
+        cenario: { type: string, enum: [ONLINE, TIMEOUT], default: ONLINE }
+    TesteSimulado:
+      type: object
+      required: [dispositivoId, ponto, tipo, simulado, timestamp, estado, acessivel, latenciaMs]
+      properties:
+        dispositivoId: { type: string }
+        ponto: { type: string }
+        tipo: { type: string, enum: [IDFACE_MAX, IDFACE, IDUHF_LITE, IDUHF, HIKVISION_LPR, SECBOX, OUTRO] }
+        simulado: { const: true }
+        timestamp: { type: string, format: date-time }
+        estado: { type: string, enum: [ONLINE, TIMEOUT] }
+        acessivel: { type: boolean }
+        latenciaMs: { type: [integer, 'null'] }
+    PermissaoDisponivel:
+      type: object
+      required: [codigo, descricao]
+      properties:
+        codigo: { type: string }
+        descricao: { type: string }
+    PaginaContas:
+      type: object
+      required: [usuarios, permissoesDisponiveis]
+      properties:
+        usuarios: { type: array, items: { $ref: '#/components/schemas/UsuarioDTO' } }
+        permissoesDisponiveis: { type: array, items: { $ref: '#/components/schemas/PermissaoDisponivel' } }
+        nextCursor: { type: string }
+    PaginaPontos:
+      type: object
+      required: [pontos, total]
+      properties:
+        pontos: { type: array, items: { $ref: '#/components/schemas/PontoComDispositivos' } }
+        total: { type: integer }
+        nextCursor: { type: string }
+    PaginaDispositivos:
+      type: object
+      required: [dispositivos, total]
+      properties:
+        dispositivos: { type: array, items: { $ref: '#/components/schemas/DispositivoDTO' } }
+        total: { type: integer }
+        nextCursor: { type: string }
     AuditoriaDTO:
       type: object
       properties:
+        ip: { type: [string, "null"] }
         id:
           type: string
         acao:
@@ -221,7 +547,7 @@ components:
         entidadeId:
           type: [string, "null"]
         usuario:
-          type: object
+          type: [object, "null"]
           properties:
             id:
               type: string
@@ -232,7 +558,31 @@ components:
         criadoEm:
           type: string
           format: date-time
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string } }
+    Cursor: { name: cursor, in: query, schema: { type: string } }
+    Take: { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+    Csrf:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      description: Token retornado por GET /auth/csrf. Envie o cookie correspondente e a origem autorizada.
+      schema: { type: string }
   responses:
+    LimiteExcedido:
+      description: Limite de chamadas por usuário excedido.
+      headers:
+        Retry-After:
+          description: Segundos até o fim da janela.
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    LimitadorIndisponivel:
+      description: O Redis está indisponível para limitar as requisições.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
     Error:
       description: Erro da API
       content:
@@ -264,8 +614,10 @@ paths:
               properties:
                 email:
                   type: string
+                  description: Espaços externos são removidos e o e-mail é convertido para minúsculas antes da consulta e do limite por conta.
                 senha:
                   type: string
+                  description: Verificada exatamente como enviada.
       responses:
         '200':
           description: Login realizado
@@ -278,10 +630,24 @@ paths:
                     $ref: '#/components/schemas/UsuarioDTO'
         '401':
           $ref: '#/components/responses/Error'
+        '403':
+          description: Origem ou proteção CSRF inválida.
         '422':
           $ref: '#/components/responses/Error'
         '429':
-          $ref: '#/components/responses/Error'
+          description: Mais de 10 tentativas por IP em 5 minutos ou mais de 5 por conta em 15 minutos.
+          headers:
+            Retry-After:
+              description: Segundos até a expiração do contador atingido.
+              schema: { type: integer, minimum: 1 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: Redis indisponível ou proxy confiável sem um único X-Real-IP válido.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
   /auth/refresh:
     post:
       tags: [auth]
@@ -404,280 +770,695 @@ paths:
   /pessoas:
     get:
       tags: [pessoas]
-      summary: Listar pessoas com paginação por cursor
-      security:
-        - cookieAuth: []
+      summary: Listar pessoas por tipo
+      description: Exige acesso ao painel. Para filtros adicionais, use POST /pessoas/busca.
+      security: [{ cookieAuth: [] }]
       parameters:
-        - in: query
-          name: cursor
-          schema: { type: string }
-        - in: query
-          name: take
-          schema: { type: integer }
-        - in: query
-          name: tipo
-          schema: { type: string, enum: [MORADOR, VISITANTE, PRESTADOR] }
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Take' }
+        - { name: tipo, in: query, schema: { $ref: '#/components/schemas/PessoaTipo' } }
       responses:
         '200':
-          description: Lista de pessoas
+          description: Página com CPF mascarado e vínculos cadastrais.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaPessoas' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
+    post:
+      tags: [pessoas]
+      summary: Cadastrar pessoa
+      description: Exige permissão de cadastro. Moradores precisam de unidade ativa. CPF já cadastrado ou unidade inativa gera 409.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PessoaCadastro' }
+      responses:
+        '201':
+          description: Pessoa cadastrada.
           content:
             application/json:
               schema:
                 type: object
+                required: [pessoa]
                 properties:
-                  pessoas:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/PessoaDTO'
-                  total:
-                    type: integer
-                  nextCursor:
-                    type: string
-        '401':
-          $ref: '#/components/responses/Error'
+                  pessoa: { $ref: '#/components/schemas/PessoaDTO' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
+  /pessoas/busca:
     post:
       tags: [pessoas]
-      summary: Criar pessoa (morador, visitante ou prestador)
-      security:
-        - cookieAuth: []
+      summary: Buscar pessoas por nome, unidade, placa, tag ou CPF
+      description: Exige acesso ao painel e CSRF. O CPF é comparado integralmente e volta mascarado. A consulta usa o corpo JSON para manter o documento fora da URL.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Csrf' }
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [tipo, nome]
-              properties:
-                tipo:
-                  type: string
-                  enum: [MORADOR, VISITANTE, PRESTADOR]
-                nome:
-                  type: string
-                cpf:
-                  type: string
-                email:
-                  type: string
-                telefone:
-                  type: string
-                unidadeId:
-                  type: string
+            schema: { $ref: '#/components/schemas/BuscaPessoas' }
       responses:
-        '201':
-          description: Pessoa criada
-        '400':
-          $ref: '#/components/responses/Error'
-        '401':
-          $ref: '#/components/responses/Error'
-        '403':
-          $ref: '#/components/responses/Error'
-        '422':
-          $ref: '#/components/responses/Error'
+        '200':
+          description: Página de resultados.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaPessoas' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
+  /pessoas/{id}:
+    patch:
+      tags: [pessoas]
+      summary: Editar ou desativar pessoa
+      description: Exige permissão de cadastro. O tipo é fixo. Envie ativo igual a false para desativar. CPF em uso ou unidade inativa gera 409.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PessoaAlteracao' }
+      responses:
+        '200':
+          description: Pessoa atualizada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pessoa]
+                properties:
+                  pessoa: { $ref: '#/components/schemas/PessoaDTO' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
   /unidades:
     get:
       tags: [unidades]
       summary: Listar unidades
-      security:
-        - cookieAuth: []
+      description: O acesso ao painel permite selecionar a unidade responsável. Para os formulários, use ativas=true.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Take' }
+        - { name: ativas, in: query, schema: { type: boolean } }
       responses:
         '200':
-          description: Lista de unidades
+          description: Página de unidades.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaUnidades' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
     post:
       tags: [unidades]
       summary: Criar unidade
-      security:
-        - cookieAuth: []
-      responses:
-        '201':
-          description: Unidade criada
-        '403':
-          $ref: '#/components/responses/Error'
-        '409':
-          $ref: '#/components/responses/Error'
-        '422':
-          $ref: '#/components/responses/Error'
-  /atendimentos:
-    get:
-      tags: [atendimentos]
-      summary: Listar atendimentos
-      security:
-        - cookieAuth: []
-      responses:
-        '200':
-          description: Lista de atendimentos
-    post:
-      tags: [atendimentos]
-      summary: Criar atendimento
-      security:
-        - cookieAuth: []
-      responses:
-        '201':
-          description: Atendimento criado
-        '403':
-          $ref: '#/components/responses/Error'
-        '409':
-          $ref: '#/components/responses/Error'
-        '422':
-          $ref: '#/components/responses/Error'
-  /atendimentos/{id}/confirmacao:
-    post:
-      tags: [atendimentos]
-      summary: Registrar confirmação do morador
-      security:
-        - cookieAuth: []
+      description: Exige gestão administrativa. Bloco e apartamento repetidos geram 409.
+      security: [{ cookieAuth: [] }]
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+        - { $ref: '#/components/parameters/Csrf' }
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [unidadeResponsavelId, canalConfirmacao]
-              properties:
-                unidadeResponsavelId:
-                  type: string
-                canalConfirmacao:
-                  type: string
-                pontosElegiveis:
-                  type: array
-                  items:
-                    type: string
-                validadeFim:
-                  type: string
-                  format: date-time
+            schema: { $ref: '#/components/schemas/UnidadeCadastro' }
+      responses:
+        '201':
+          description: Unidade cadastrada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [unidade]
+                properties:
+                  unidade: { $ref: '#/components/schemas/UnidadeDTO' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
+  /unidades/{id}:
+    patch:
+      tags: [unidades]
+      summary: Editar ou desativar unidade
+      description: Exige gestão administrativa. Envie ativa igual a false para desativar. Bloco e apartamento repetidos geram 409.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UnidadeAlteracao' }
       responses:
         '200':
-          description: Confirmação registrada
-        '403':
-          $ref: '#/components/responses/Error'
-        '404':
-          $ref: '#/components/responses/Error'
-        '409':
-          $ref: '#/components/responses/Error'
-        '422':
-          $ref: '#/components/responses/Error'
+          description: Unidade atualizada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [unidade]
+                properties:
+                  unidade: { $ref: '#/components/schemas/UnidadeDTO' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
+  /atendimentos:
+    get:
+      tags: [atendimentos]
+      summary: Consultar fila e histórico operacional
+      description: Exige acesso ao painel. Filtre por AGUARDANDO_MORADOR para a fila. O histórico inclui a decisão do morador e o operador que a registrou.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Take' }
+        - { name: pontoId, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/AtendimentoStatus' } }
+      responses:
+        '200':
+          description: Atendimentos em ordem decrescente de chegada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaAtendimentos' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
+    post:
+      tags: [atendimentos]
+      summary: Abrir uma chegada de visitante ou prestador
+      description: Exige permissão de cadastro. A nova chegada pede nova confirmação. Outra pendência para a mesma pessoa gera 409.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Chegada' }
+      responses:
+        '201':
+          description: Atendimento aguardando morador.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [atendimento]
+                properties:
+                  atendimento: { $ref: '#/components/schemas/ChegadaDTO' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
+  /atendimentos/pontos:
+    get:
+      tags: [atendimentos]
+      summary: Listar pontos ativos de entrada
+      description: Disponível aos operadores com permissão de painel, cadastro, confirmação ou liberação. A resposta indica o escopo de liberação do operador.
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          description: Pontos de entrada pedestre e veicular.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pontos]
+                properties:
+                  pontos: { type: array, items: { $ref: '#/components/schemas/PontoAtendimento' } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
+  /atendimentos/{id}/confirmacao:
+    post:
+      tags: [atendimentos]
+      summary: Registrar a decisão do morador
+      description: Exige permissão de confirmação. Morador sem vínculo ativo ou unidade divergente gera 403. Atendimento fora da fila gera 409. Validade vencida ou ponto inelegível gera 422.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Confirmacao' }
+      responses:
+        '200':
+          description: Decisão e horário registrados pelo servidor.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [atendimento]
+                properties:
+                  atendimento: { $ref: '#/components/schemas/ConfirmacaoDTO' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
+  /access-points/{id}/release:
+    post:
+      tags: [atendimentos]
+      summary: Registrar a intenção de liberação manual
+      description: Exige permissão de liberação e escopo no ponto. Um ponto fora do escopo ou da autorização gera 403 e preserva a entrada. Autorização indisponível, vencida ou já consumida gera 409. Apenas uma tentativa concorrente pode consumir a entrada.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LiberacaoManual' }
+      responses:
+        '200':
+          description: Intenção persistida. A passagem física depende de evidência do equipamento.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: { type: boolean, const: true }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
   /veiculos:
     get:
       tags: [veiculos]
-      summary: Listar veículos
-      security:
-        - cookieAuth: []
+      summary: Listar veículos e tags ativas
+      description: Exige acesso ao painel. A placa admite busca parcial.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Take' }
+        - { name: placa, in: query, schema: { type: string } }
       responses:
         '200':
-          description: Lista de veículos
+          description: Página de veículos com proprietário e unidade.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaVeiculos' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
     post:
       tags: [veiculos]
-      summary: Cadastrar veículo
-      security:
-        - cookieAuth: []
+      summary: Vincular veículo ao morador
+      description: Exige permissão de cadastro. Placa duplicada ou vínculo inválido com a unidade ativa gera 409.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VeiculoCadastro' }
       responses:
         '201':
-          description: Veículo cadastrado
-        '409':
-          $ref: '#/components/responses/Error'
-        '422':
-          $ref: '#/components/responses/Error'
+          description: Veículo cadastrado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [veiculo]
+                properties:
+                  veiculo: { $ref: '#/components/schemas/VeiculoDTO' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
   /veiculos/{id}/tags:
     post:
       tags: [veiculos]
-      summary: Cadastrar tag UHF para veículo
-      security:
-        - cookieAuth: []
+      summary: Vincular tag ao veículo
+      description: Exige permissão de cadastro. A API devolve 409 se a tag já estiver em uso ou se o veículo ou o proprietário for inelegível.
+      security: [{ cookieAuth: [] }]
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+        - { $ref: '#/components/parameters/Id' }
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TagCadastro' }
       responses:
         '201':
-          description: Tag cadastrada
-        '409':
-          $ref: '#/components/responses/Error'
-        '422':
-          $ref: '#/components/responses/Error'
-  /devices:
+          description: Tag cadastrada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tag]
+                properties:
+                  tag: { $ref: '#/components/schemas/TagDTO' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
+  /users:
     get:
-      tags: [dispositivos]
-      summary: Listar dispositivos por tipo e ID
-      security:
-        - cookieAuth: []
+      tags: [contas]
+      summary: Listar contas
+      description: Exige permissão de gestão de contas, permissões, pontos e dispositivos.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Take' }
       responses:
         '200':
-          description: Lista paginada de dispositivos
+          description: Página de contas
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaContas' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
     post:
-      tags: [dispositivos]
-      summary: Cadastrar dispositivo
-      security:
-        - cookieAuth: []
+      tags: [contas]
+      summary: Cadastrar conta
+      description: Exige permissão de gestão de contas, permissões, pontos e dispositivos.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContaCadastro' }
       responses:
         '201':
-          description: Dispositivo cadastrado
-        '404':
-          $ref: '#/components/responses/Error'
-        '422':
-          $ref: '#/components/responses/Error'
-  /devices/{id}/connection-test:
-    post:
-      tags: [dispositivos]
-      summary: Testar adaptador simulado
-      description: Retorna simulado true e mantém a última comunicação física do equipamento.
-      security:
-        - cookieAuth: []
+          description: Cadastro criado
+          content:
+            application/json:
+              schema: { type: object, required: [usuario], properties: { usuario: { $ref: '#/components/schemas/UsuarioDTO' } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /users/{id}:
+    patch:
+      tags: [contas]
+      summary: Alterar conta
+      description: Exige permissão de gestão de contas, permissões, pontos e dispositivos.
+      security: [{ cookieAuth: [] }]
       parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: string }
+        - { $ref: '#/components/parameters/Id' }
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ContaAlteracao' }
       responses:
         '200':
-          description: Resultado do teste
-        '404':
-          $ref: '#/components/responses/Error'
+          description: Cadastro atualizado
+          content:
+            application/json:
+              schema: { type: object, required: [usuario], properties: { usuario: { $ref: '#/components/schemas/UsuarioDTO' } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
   /access-points:
     get:
       tags: [dispositivos]
-      summary: Listar pontos de acesso
-      security:
-        - cookieAuth: []
+      summary: Listar pontos
+      description: Exige acesso ao painel ou gestão de configurações.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Take' }
       responses:
         '200':
-          description: Lista paginada de pontos
+          description: Página de pontos
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaPontos' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
     post:
       tags: [dispositivos]
-      summary: Criar ponto de acesso
-      security:
-        - cookieAuth: []
+      summary: Cadastrar ponto
+      description: Exige permissão de gestão de contas, permissões, pontos e dispositivos.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PontoCadastro' }
       responses:
         '201':
-          description: Ponto criado
-        '409':
-          $ref: '#/components/responses/Error'
-        '422':
-          $ref: '#/components/responses/Error'
+          description: Cadastro criado
+          content:
+            application/json:
+              schema: { type: object, required: [ponto], properties: { ponto: { $ref: '#/components/schemas/PontoDTO' } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /access-points/{id}:
+    patch:
+      tags: [dispositivos]
+      summary: Alterar ponto
+      description: Exige permissão de gestão de contas, permissões, pontos e dispositivos.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PontoAlteracao' }
+      responses:
+        '200':
+          description: Cadastro atualizado
+          content:
+            application/json:
+              schema: { type: object, required: [ponto], properties: { ponto: { $ref: '#/components/schemas/PontoDTO' } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /devices:
+    get:
+      tags: [dispositivos]
+      summary: Listar dispositivos
+      description: Exige permissão de gestão de contas, permissões, pontos e dispositivos.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Take' }
+      responses:
+        '200':
+          description: Página de dispositivos
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaDispositivos' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [dispositivos]
+      summary: Cadastrar dispositivo
+      description: Exige permissão de gestão de contas, permissões, pontos e dispositivos.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DispositivoCadastro' }
+      responses:
+        '201':
+          description: Cadastro criado
+          content:
+            application/json:
+              schema: { type: object, required: [dispositivo], properties: { dispositivo: { $ref: '#/components/schemas/DispositivoDTO' } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /devices/{id}:
+    patch:
+      tags: [dispositivos]
+      summary: Alterar dispositivo
+      description: Exige permissão de gestão de contas, permissões, pontos e dispositivos.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DispositivoAlteracao' }
+      responses:
+        '200':
+          description: Cadastro atualizado
+          content:
+            application/json:
+              schema: { type: object, required: [dispositivo], properties: { dispositivo: { $ref: '#/components/schemas/DispositivoDTO' } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /devices/{id}/connection-test:
+    post:
+      tags: [dispositivos]
+      summary: Testar comunicação com o simulador
+      description: Cenário local com prazo de 100 ms. Requer gestão de configurações.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CenarioSimulado' }
+      responses:
+        '200':
+          description: Resposta do adaptador local
+          content:
+            application/json:
+              schema: { type: object, required: [teste], properties: { teste: { $ref: '#/components/schemas/TesteSimulado' } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /devices/{id}/eventos-simulados:
+    post:
+      tags: [dispositivos]
+      summary: Registrar evento simulado
+      description: Deduplicação por dispositivo e identificador externo. A operação exige gestão de configurações e não produz acionamento.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventoSimuladoEntrada' }
+      responses:
+        '201':
+          description: Novo evento
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegistroSimulado' }
+        '200':
+          description: Evento já registrado para o dispositivo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegistroSimulado' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
   /auditoria:
     get:
       tags: [auditoria]
-      summary: Consultar auditoria operacional
-      security:
-        - cookieAuth: []
+      summary: Consultar a auditoria administrativa
+      description: Exige consultar_auditoria_administrativa. A fila e o histórico da portaria estão em GET /atendimentos.
+      security: [{ cookieAuth: [] }]
       parameters:
-        - in: query
-          name: cursor
-          schema: { type: string }
-        - in: query
-          name: take
-          schema: { type: integer }
-        - in: query
-          name: entidade
-          schema: { type: string }
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Take' }
+        - { name: entidade, in: query, schema: { type: string } }
       responses:
         '200':
-          description: Registros de auditoria
-        '403':
-          $ref: '#/components/responses/Error'
+          description: Página de registros de auditoria.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaAuditoria' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
   /devices/{id}/observacoes-simuladas:
     post:
       tags: [dispositivos, veiculos]

@@ -1,25 +1,24 @@
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
-import { createChildLogger } from "@/lib/logger";
 import { unidadeSchema } from "./unidade.schema";
-import { requirePermission } from "@/lib/auth/middleware";
-import type { AuthUser } from "@/lib/auth/middleware";
-
-const log = createChildLogger({ modulo: "unidades" });
+import { requirePermission, type AuthUser } from "@/lib/auth/middleware";
 
 export async function listarUnidades({
   cursor,
   take = 20,
+  ativas,
   usuario,
 }: {
   cursor?: string;
   take?: number;
+  ativas?: boolean;
   usuario: AuthUser;
 }) {
   const perm = requirePermission(usuario, "acessar_painel_e_historico");
   if (perm) return perm;
 
   const unidades = await prisma.unidade.findMany({
+    where: { ativa: ativas },
     take: take + 1,
     skip: cursor ? 1 : 0,
     cursor: cursor ? { id: cursor } : undefined,
@@ -49,108 +48,39 @@ export async function listarUnidades({
   };
 }
 
-export async function criarUnidade(
-  dados: { bloco: string; apartamento: string; descricao?: string; ativa?: boolean },
-  usuario: AuthUser
-) {
+const alterarUnidade = unidadeSchema.partial().strict().refine(dados => Object.keys(dados).length > 0);
+
+async function salvarUnidade(entrada: unknown, usuario: AuthUser, id?: string) {
   const perm = requirePermission(usuario, "gerenciar_contas_permissoes_pontos_dispositivos");
   if (perm) return perm;
-
-  const parsed = unidadeSchema.safeParse(dados);
-  if (!parsed.success) {
-    return { error: "Dados inválidos", details: parsed.error.flatten().fieldErrors, status: 422 };
+  const parsed = id === undefined
+    ? unidadeSchema.transform(dados => ({ id: undefined, dados })).safeParse(entrada)
+    : alterarUnidade.transform(dados => ({ id, dados })).safeParse(entrada);
+  if (!parsed.success) return { error: "Dados inválidos", status: 422 };
+  const operacao = parsed.data;
+  try {
+    return await prisma.$transaction(async tx => {
+      const unidade = operacao.id === undefined
+        ? await tx.unidade.create({ data: operacao.dados })
+        : await tx.unidade.update({ where: { id: operacao.id }, data: operacao.dados });
+      await tx.auditoria.create({
+        data: {
+          entidade: "Unidade", entidadeId: unidade.id, usuarioId: usuario.usuarioId,
+          acao: id === undefined ? "CRIAR" : operacao.dados.ativa === false ? "DESATIVAR" : "EDITAR",
+          depois: { campos: Object.keys(operacao.dados) },
+        },
+      });
+      return { unidade: { ...unidade, criadoEm: unidade.criadoEm.toISOString(), atualizadoEm: unidade.atualizadoEm.toISOString() } };
+    });
+  } catch (erro) {
+    if (erro instanceof Prisma.PrismaClientKnownRequestError) {
+      if (erro.code === "P2002") return { error: "Unidade já cadastrada", status: 409 };
+      if (erro.code === "P2025") return { error: "Unidade não encontrada", status: 404 };
+    }
+    throw erro;
   }
-
-  const existente = await prisma.unidade.findUnique({
-    where: { bloco_apartamento: { bloco: parsed.data.bloco, apartamento: parsed.data.apartamento } },
-  });
-
-  if (existente) {
-    return { error: "Unidade já cadastrada", status: 409 };
-  }
-
-  const unidade = await prisma.unidade.create({
-    data: {
-      bloco: parsed.data.bloco,
-      apartamento: parsed.data.apartamento,
-      descricao: parsed.data.descricao,
-      ativa: parsed.data.ativa ?? true,
-    },
-  }).catch((e: unknown) => {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return null;
-    throw e;
-  });
-  if (!unidade) return { error: "Unidade já cadastrada", status: 409 };
-
-  await log.info("Unidade criada", {
-    unidadeId: unidade.id,
-    bloco: unidade.bloco,
-    apartamento: unidade.apartamento,
-    usuarioId: usuario.usuarioId,
-  });
-
-  return { unidade: {
-    id: unidade.id,
-    bloco: unidade.bloco,
-    apartamento: unidade.apartamento,
-    descricao: unidade.descricao ?? null,
-    ativa: unidade.ativa,
-    criadoEm: unidade.criadoEm.toISOString(),
-    atualizadoEm: unidade.atualizadoEm.toISOString(),
-  }};
 }
 
-export async function atualizarUnidade(
-  id: string,
-  dados: { bloco?: string; apartamento?: string; descricao?: string; ativa?: boolean },
-  usuario: AuthUser
-) {
-  const perm = requirePermission(usuario, "gerenciar_contas_permissoes_pontos_dispositivos");
-  if (perm) return perm;
-
-  const unidade = await prisma.unidade.findUnique({ where: { id } });
-  if (!unidade) {
-    return { error: "Unidade não encontrada", status: 404 };
-  }
-
-  const atualizada = await prisma.unidade.update({
-    where: { id },
-    data: {
-      bloco: dados.bloco,
-      apartamento: dados.apartamento,
-      descricao: dados.descricao,
-      ativa: dados.ativa,
-    },
-  });
-
-  return { unidade: {
-    id: atualizada.id,
-    bloco: atualizada.bloco,
-    apartamento: atualizada.apartamento,
-    descricao: atualizada.descricao ?? null,
-    ativa: atualizada.ativa,
-    criadoEm: atualizada.criadoEm.toISOString(),
-    atualizadoEm: atualizada.atualizadoEm.toISOString(),
-  }};
-}
-
-export async function desativarUnidade(
-  id: string,
-  usuario: AuthUser
-) {
-  const perm = requirePermission(usuario, "gerenciar_contas_permissoes_pontos_dispositivos");
-  if (perm) return perm;
-
-  const unidade = await prisma.unidade.update({
-    where: { id },
-    data: { ativa: false },
-  });
-
-  return { unidade: {
-    id: unidade.id,
-    bloco: unidade.bloco,
-    apartamento: unidade.apartamento,
-    descricao: unidade.descricao ?? null,
-    ativa: unidade.ativa,
-  }};
-}
+export const criarUnidade = (dados: unknown, usuario: AuthUser) => salvarUnidade(dados, usuario);
+export const atualizarUnidade = (id: string, dados: unknown, usuario: AuthUser) => salvarUnidade(dados, usuario, id);
+export const desativarUnidade = (id: string, usuario: AuthUser) => atualizarUnidade(id, { ativa: false }, usuario);

@@ -703,3 +703,72 @@ a:focus-visible {
     display: none !important;
   }
 }
+/* Configurações da portaria */
+.config-page { display: grid; gap: 2rem; padding-block: 1.5rem 4rem; }
+.config-page h1 { font-size: 1.75rem; font-weight: 650; }
+.config-page h2 { font-size: 1.3rem; font-weight: 650; }
+.config-page h3, .config-page h4 { font-weight: 650; }
+.config-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
+.config-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr)); align-items: start; gap: 1rem; padding: 0; border: 0; margin: 1rem 0; }
+.config-card { padding: 1.25rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
+.config-card article { padding-block: 0.875rem; }
+.config-card article + article { border-top: 1px solid var(--color-border); }
+.config-card p, .config-card dl { color: var(--color-text-secondary); font-size: var(--text-sm); margin-block: 0.5rem; }
+.config-card dl { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.75rem; }
+.config-card dd { font-variant-numeric: tabular-nums; }
+.config-details { margin-block: 0.6rem; }
+.config-details summary { cursor: pointer; font-weight: 550; }
+.config-form { display: grid; gap: 0.75rem; margin-top: 1rem; max-width: 34rem; }
+.config-form label { display: block; }
+.config-form .input { margin-top: 0.25rem; }
+.config-page [role="alert"] { color: var(--color-error); padding: 0.75rem; background: var(--color-error-bg); }
+.config-page [role="status"]:not(:empty) { padding-block: 0.5rem; }
+.config-page :focus-visible { outline: 2px solid var(--color-text-primary); outline-offset: 2px; }
+
+/* Cadastros e atendimento na portaria */
+main.container:has(.portaria-page) { padding-top: 5rem; }
+@media (max-width: 767px) {
+  main.container:has(.portaria-page) { padding-top: 8rem; }
+}
+body:has(.portaria-page) nav a { color: var(--color-text-primary); }
+body:has(.portaria-page) nav a[aria-current="page"] {
+  color: var(--color-text-inverse);
+  background: var(--color-text-on-primary);
+}
+.portaria-page {
+  gap: var(--space-5);
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.portaria-page :is(h2, h4, [role="status"], .input, .btn) { scroll-margin-top: 9rem; }
+.portaria-page :is(h2, h4, [role="status"]):focus {
+  outline: 2px solid var(--color-text-on-primary);
+  outline-offset: 4px;
+}
+.portaria-page .btn-primary, .portaria-page .btn-primary:hover {
+  background: var(--color-text-on-primary);
+  color: var(--color-text-inverse);
+  border-color: var(--color-text-on-primary);
+}
+.portaria-page .btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+.portaria-page .btn-secondary, .portaria-page .btn-secondary:hover { color: var(--color-text-primary); }
+.portaria-page .input, .portaria-page .btn-secondary { border-color: var(--color-text-muted); }
+.portaria-page .input::placeholder { color: var(--color-text-muted); opacity: 1; }
+.portaria-page .btn:disabled { opacity: 1; background: var(--color-bg-secondary); color: var(--color-text-secondary); }
+.portaria-page [role="alert"] { color: var(--color-text-primary); border-left: 4px solid var(--color-error); }
+.portaria-page summary { cursor: pointer; font-weight: var(--font-semibold); margin-bottom: var(--space-3); }
+.portaria-page input[type="checkbox"] { width: 1rem; height: 1rem; vertical-align: middle; margin-right: 0.35rem; }
+.portaria-page fieldset label { padding-block: var(--space-1); }
+.portaria-page .config-card article { padding-block: var(--space-4); }
+.portaria-busca {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-3);
+  align-items: end;
+  margin-block: var(--space-4);
+}
+.portaria-busca .input { margin-top: var(--space-1); }
+.portaria-acoes { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.portaria-ficha > section { border-top: 1px solid var(--color-border); margin-top: var(--space-5); padding-top: var(--space-4); }
+.portaria-decisao { background: var(--color-bg-primary); padding: var(--space-4); border-radius: var(--radius-md); }
+[data-theme="dark"] .portaria-page { color-scheme: dark; }
