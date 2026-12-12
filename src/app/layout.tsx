@@ -26,7 +26,7 @@ export default function RootLayout({
       <body>
         <ThemeProvider>
           <MainNavigation />
-          <main className="container pt-32 md:pt-20">{children}</main>
+          <main className="container">{children}</main>
         </ThemeProvider>
       </body>
     </html>

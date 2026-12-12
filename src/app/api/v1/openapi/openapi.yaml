@@ -415,7 +415,16 @@ components:
         numeroSerie: { type: [string, 'null'] }
         macAddress: { type: [string, 'null'] }
         ativo: { type: boolean }
-        responsavelAcionamento: { type: boolean }
+        responsavelAcionamento:
+          type: boolean
+          description: Apenas um equipamento ativo por ponto pode assumir o acionamento. A câmera LPR opera em observação.
+      if:
+        required: [tipo]
+        properties:
+          tipo: { const: HIKVISION_LPR }
+      then:
+        properties:
+          responsavelAcionamento: { const: false }
     DispositivoCadastro:
       allOf:
         - { $ref: '#/components/schemas/DispositivoAlteracao' }
@@ -435,7 +444,10 @@ components:
         ativo: { type: boolean }
         responsavelAcionamento: { type: boolean }
         ultimaComunicacao: { type: [string, 'null'], format: date-time }
-        ultimaAtividadeSimulada: { type: [string, 'null'], format: date-time }
+        ultimaAtividadeSimulada:
+          type: [string, 'null']
+          format: date-time
+          description: Horário do último teste (inclusive TIMEOUT) ou do recebimento de um novo evento simulado. Repetir um evento preserva o horário.
         estadoComunicacaoSimulada: { enum: [ONLINE, TIMEOUT, null] }
     PontoDTO:
       type: object
@@ -506,7 +518,18 @@ components:
         timestamp: { type: string, format: date-time }
         estado: { type: string, enum: [ONLINE, TIMEOUT] }
         acessivel: { type: boolean }
-        latenciaMs: { type: [integer, 'null'] }
+        latenciaMs: { type: [integer, 'null'], minimum: 0 }
+      if:
+        properties:
+          estado: { const: ONLINE }
+      then:
+        properties:
+          acessivel: { const: true }
+          latenciaMs: { type: integer }
+      else:
+        properties:
+          acessivel: { const: false }
+          latenciaMs: { type: 'null' }
     PermissaoDisponivel:
       type: object
       required: [codigo, descricao]
@@ -1383,7 +1406,7 @@ paths:
     post:
       tags: [dispositivos]
       summary: Testar comunicação com o simulador
-      description: Cenário local com prazo de 100 ms. Requer gestão de configurações.
+      description: Exige permissão de gestão de configurações. O equipamento e o ponto devem estar ativos. O simulador tem prazo de 100 ms. ONLINE e TIMEOUT retornam HTTP 200 e atualizam a atividade simulada sem alterar a última comunicação física.
       security: [{ cookieAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/Id' }
@@ -1422,12 +1445,12 @@ paths:
             schema: { $ref: '#/components/schemas/EventoSimuladoEntrada' }
       responses:
         '201':
-          description: Novo evento
+          description: Novo evento (repetido=false). O equipamento passa ao estado simulado ONLINE.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RegistroSimulado' }
         '200':
-          description: Evento já registrado para o dispositivo
+          description: Evento já registrado para o dispositivo (repetido=true). Retorna o registro original sem atualizar a atividade.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/RegistroSimulado' }

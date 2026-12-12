@@ -98,7 +98,8 @@ export function Equipamentos({ fuso }: { fuso: string }) {
     {erro && <p role="alert">{erro}</p>}
     {!dados && !erro && <p>Carregando equipamentos…</p>}
     {dados && <fieldset disabled={ocupado} className="config-grid">
-      <section className="config-card"><h3>Pontos de acesso</h3>
+      <section className="config-card" aria-labelledby="titulo-pontos">
+        <h3 id="titulo-pontos">Pontos de acesso</h3>
         <FormPonto alterar={alterar} erro={setErro} />
         {!dados.pontos.length && <p>Nenhum ponto cadastrado.</p>}
         {dados.pontos.map(p => <article key={p.id}><strong>{p.nome}</strong>
@@ -106,16 +107,21 @@ export function Equipamentos({ fuso }: { fuso: string }) {
           <FormPonto ponto={p} alterar={alterar} erro={setErro} />
         </article>)}
       </section>
-      <section className="config-card"><h3>Cadastro de equipamento</h3>
+      <section className="config-card" aria-labelledby="titulo-cadastro-equipamento">
+        <h3 id="titulo-cadastro-equipamento">Cadastro de equipamento</h3>
         {dados.pontos.some(p => p.ativo) ? <FormDispositivo pontos={dados.pontos} alterar={alterar} erro={setErro} /> : <p>Cadastre ou ative um ponto para vincular um dispositivo.</p>}
       </section>
       {grupos.map(({ titulo, tipos }) => {
         const itens = dados.dispositivos.filter(d => tipos.includes(d.tipo));
-        return <section key={titulo} className="config-card"><h3>{titulo}</h3>
+        const tituloId = "grupo-" + tipos[0];
+        return <section key={titulo} className="config-card" aria-labelledby={tituloId}>
+          <h3 id={tituloId}>{titulo}</h3>
           {!itens.length && <p>Nenhum dispositivo cadastrado.</p>}
           {itens.map(d => {
             const ponto = dados.pontos.find(p => p.id === d.pontoId);
-            return <article key={d.id}><h4>{d.modelo}</h4>
+            const modeloId = "modelo-" + d.id;
+            return <article key={d.id} aria-labelledby={modeloId}>
+              <h4 id={modeloId}>{d.modelo}</h4>
               <p>{ponto?.nome} · {d.tipo} · {d.ativo ? "Ativo" : "Inativo"}</p>
               {d.responsavelAcionamento && <p>Responsável pelo acionamento</p>}
               <dl><dt>Última comunicação física</dt><dd>{horario(d.ultimaComunicacao)}</dd>

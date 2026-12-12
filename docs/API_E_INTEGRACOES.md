@@ -7,6 +7,7 @@ A API humana começa em `/api/v1`. Valide entrada e saída pública com schemas 
 | POST /api/v1/auth/{login,refresh,logout}                                    | Login, rotação e encerramento                                      |
 | GET /api/v1/auth/me                                                         | Sessão e permissões atuais                                         |
 | GET/POST /api/v1/{users,devices,access-points}                               | Listagem e criação de contas, dispositivos e pontos                 |
+| PATCH /api/v1/{devices,access-points}/{id}                                  | Edição e desativação de dispositivos e pontos                      |
 | GET/POST /api/v1/{pessoas,unidades,veiculos,atendimentos}                    | Consulta paginada e cadastro                                       |
 | PATCH /api/v1/pessoas/{id} ou /api/v1/unidades/{id}                          | Edição e desativação do cadastro                                   |
 | POST /api/v1/pessoas/busca                                                  | Consulta com filtros no corpo, incluindo CPF exato                 |
@@ -15,7 +16,8 @@ A API humana começa em `/api/v1`. Valide entrada e saída pública com schemas 
 | POST /api/v1/atendimentos/{id}/confirmacao                                  | Registrar decisão do morador                                       |
 | POST /api/v1/access-points/{id}/release                                     | Registrar intenção de liberação com motivo e atendimento           |
 | GET /api/v1/auditoria                                                       | Consultar auditoria administrativa por entidade                    |
-| POST /api/v1/devices/{id}/connection-test                                   | Teste com timeout para dispositivo previamente cadastrado          |
+| POST /api/v1/devices/{id}/connection-test                                   | Teste de comunicação com o simulador local                         |
+| POST /api/v1/devices/{id}/eventos-simulados                                  | Registro idempotente por dispositivo e identificador externo       |
 | GET /api/v1/access-events                                                   | Histórico por ponto, sentido e período previsto para a integração física |
 | GET /api/v1/access-events/stream                                            | Atualização autenticada com cursor prevista para a integração física |
 | GET /api/v1/openapi.json                                                    | Contrato OpenAPI                                                   |
@@ -37,11 +39,11 @@ Envie o cookie de sessão. Nas chamadas POST e PATCH, inclusive na busca, use a 
 
 ### Simulação local da Z04
 
-Em Configurações, um usuário com `gerenciar_contas_permissoes_pontos_dispositivos` pode cadastrar um ponto, vincular vários equipamentos e testar cada equipamento ativo. Um ponto admite até um responsável ativo pelo acionamento. A câmera LPR opera em observação.
+Em Configurações, um usuário com `gerenciar_contas_permissoes_pontos_dispositivos` pode cadastrar um ponto e vincular vários equipamentos pelo mesmo `pontoId`. A tela agrupa os modelos em Faciais, Antenas, Câmeras LPR e Outros dispositivos. Um ponto admite até um responsável ativo pelo acionamento. A câmera LPR opera em observação. O porteiro com acesso ao painel pode consultar os pontos, mas precisa da permissão de gestão para ver os controles administrativos e consultar `GET /api/v1/devices`. Sem ela, a rota devolve 403.
 
-- `POST /api/v1/devices/{id}/connection-test` aceita `{"cenario":"ONLINE"}` ou `{"cenario":"TIMEOUT"}`. O resultado se refere ao adaptador local. O prazo simulado é de 100 ms.
-- `POST /api/v1/devices/{id}/eventos-simulados` recebe, por exemplo, `{"eventoExterno":"teste-001","horarioOrigem":"2026-01-15T12:00:00Z"}`. A primeira ocorrência retorna 201. Repetir o identificador no mesmo equipamento retorna 200 com o evento registrado. O sentido deriva do ponto e fica desconhecido em ponto misto.
-- A tela mostra o estado da comunicação e a última atividade simulada de cada equipamento. Para conferir a deduplicação, repita o mesmo identificador no formulário do equipamento. Esse exercício registra observações sem comandar uma porta ou cancela.
+- `POST /api/v1/devices/{id}/connection-test` aceita `{"cenario":"ONLINE"}` ou `{"cenario":"TIMEOUT"}`. Ambos retornam 200. Em ONLINE, o simulador informa a latência em milissegundos. Ao vencer o prazo de 100 ms, retorna TIMEOUT com `acessivel=false` e `latenciaMs=null`. Cada tentativa atualiza o estado e a última atividade simulada do equipamento, preservando a última comunicação física.
+- `POST /api/v1/devices/{id}/eventos-simulados` recebe, por exemplo, `{"eventoExterno":"teste-001","horarioOrigem":"2026-01-15T12:00:00Z"}`. A primeira ocorrência retorna 201, marca o estado simulado como ONLINE e registra o horário de recebimento. Repetir o identificador no mesmo equipamento retorna 200 com `repetido=true` e o evento original, sem atualizar a atividade. O sentido deriva do ponto e fica desconhecido em ponto misto.
+- Os testes e eventos novos exigem ponto e equipamento ativos. A API retorna 409 em caso de desativação. A simulação registra observações sem comandar uma porta ou cancela.
 
 A validação física permanece pendente por modelo e firmware. T11 cobre reconhecimento, SecBox, revogação e indisponibilidade. T12 cobre UHF e LPR, incluindo leituras repetidas, faixa adjacente, ausência de foto e reinício.
 

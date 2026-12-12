@@ -60,3 +60,29 @@ A intenção de liberação foi validada com dados fictícios. Os testes dos ada
 ### Verificações finais
 
 `pnpm db:migrate:deploy` aplicou as oito migrações na base descartável. `pnpm test` passou com 92 testes em 13 arquivos. `pnpm typecheck`, `pnpm build` e `git diff --check` passaram. `pnpm lint` concluiu com aviso de variável sem uso em `src/lib/config.test.ts`, além dos avisos da configuração do Next.js. A validação do OpenAPI resolveu as 305 referências internas e conferiu 16 operações da etapa contra os arquivos de rotas.
+
+## Z04 — Configurações em Chromium
+
+### Reprodução em cópia limpa
+
+Em um clone sem `.env`, use Node.js 22 ou posterior e pnpm 12.26.0. Prepare uma base exclusiva para testes no PostgreSQL 16 com permissão para criar schemas e um Redis 7 de teste. O exemplo em PowerShell usa as portas de loopback da bancada e credenciais fictícias. Execute na raiz do clone, sem outro Next.js usando a pasta `.next`.
+
+```powershell
+$env:TEST_DATABASE_URL = "postgresql://z04:z04_lab@127.0.0.1:15434/z04_test?schema=public"
+$env:TEST_REDIS_URL = "redis://127.0.0.1:16381/15"
+$env:DATABASE_URL = $env:TEST_DATABASE_URL
+$env:REDIS_URL = $env:TEST_REDIS_URL
+pnpm install --frozen-lockfile
+pnpm db:generate
+pnpm db:migrate:deploy
+pnpm exec playwright install chromium --only-shell
+pnpm lint
+pnpm typecheck
+pnpm test --reporter=verbose
+pnpm build
+pnpm test:e2e:z04
+```
+
+O Vitest pode pular as integrações sem `TEST_DATABASE_URL`. Confira os nomes em `src/test/configuracoes.integration.test.ts`. Dos oito casos, dois pertencem à Z02. Os seis da Z04 cobrem sessão, CSRF e permissões (T06), vínculo e comunicação (RF05), disputa pelo acionador (ADR 004), ponto misto e desativação (RF05), repetição concorrente (T09) e proteção das contas administrativas (RF05). Somam-se oito casos do adaptador simulado e três de componentes.
+
+O comando `pnpm test:e2e:z04` exige as duas variáveis `TEST_*`. Ele migra um schema `z04_e2e_<uuid>`, usa esse nome como prefixo das chaves no Redis e gera segredos temporários. O Playwright inicia o Next.js em desenvolvimento com `APP_URL=http://127.0.0.1:13004` e espera a prontidão do banco e do Redis. Cada cenário abre um contexto novo no Chromium. As duas contas fictícias entram pelo formulário com cookies e CSRF reais. Ao final, inclusive em falha de teste, o Playwright encerra o servidor e o script remove o schema e as chaves da execução. No Windows, o processo precisa poder encerrar a árvore do Next.js.
