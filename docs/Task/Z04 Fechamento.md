@@ -1,6 +1,6 @@
 # Fechamento da Z04 — validar Configurações no navegador e entregar a versão reproduzível
 
-A Z04 já atende aos três critérios do plano no diretório de trabalho. Os 17 testes específicos passaram, incluindo a integração com PostgreSQL e Redis. Restam duas evidências para fechar a etapa: um operador concluir o fluxo autenticado em navegador real e uma cópia limpa do Git reproduzir o resultado com a migração e todos os arquivos necessários.
+**Concluída em 12/12/2026.** A revisão `ad591d3` reproduziu os 17 testes específicos e os quatro cenários autenticados em Chromium a partir de uma cópia limpa. O [plano de testes](../PLANO_TESTES.md#z04--configurações-em-chromium) registra os comandos, as evidências e as pendências de bancada.
 
 ## 1. Automatizar o fluxo real de Configurações
 

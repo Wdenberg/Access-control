@@ -86,3 +86,24 @@ pnpm test:e2e:z04
 O Vitest pode pular as integrações sem `TEST_DATABASE_URL`. Confira os nomes em `src/test/configuracoes.integration.test.ts`. Dos oito casos, dois pertencem à Z02. Os seis da Z04 cobrem sessão, CSRF e permissões (T06), vínculo e comunicação (RF05), disputa pelo acionador (ADR 004), ponto misto e desativação (RF05), repetição concorrente (T09) e proteção das contas administrativas (RF05). Somam-se oito casos do adaptador simulado e três de componentes.
 
 O comando `pnpm test:e2e:z04` exige as duas variáveis `TEST_*`. Ele migra um schema `z04_e2e_<uuid>`, usa esse nome como prefixo das chaves no Redis e gera segredos temporários. O Playwright inicia o Next.js em desenvolvimento com `APP_URL=http://127.0.0.1:13004` e espera a prontidão do banco e do Redis. Cada cenário abre um contexto novo no Chromium. As duas contas fictícias entram pelo formulário com cookies e CSRF reais. Ao final, inclusive em falha de teste, o Playwright encerra o servidor e o script remove o schema e as chaves da execução. No Windows, o processo precisa poder encerrar a árvore do Next.js.
+
+### Evidências de 12/12/2026
+
+A revisão `ad591d3cb7e1b0ecd4d5347a4677d7a88947c906` passou em clone local feito com `git clone --no-hardlinks`, sem `.env` ou dependências pré-instaladas no diretório. A execução usou Windows, Node.js 26.14.0, pnpm 12.26.0, Playwright 1.66.0 e Chromium headless 160.0.8195.19. PostgreSQL 16 e Redis 7 rodaram em contêineres descartáveis nas portas do exemplo.
+
+| Verificação | Resultado no clone |
+|---|---|
+| Instalação e Prisma | Lockfile congelado aceito, cliente 5.22.0 gerado e oito migrações aplicadas na base vazia e no schema do navegador. A 0006 já versionada contém a unicidade por equipamento e identificador e a restrição de acionador ativo por ponto. |
+| Lint, tipos e build | Os três comandos passaram. Permanecem avisos de `_config` sem uso em `src/lib/config.test.ts:88`, do ESLint do Next.js, da API CJS do Vite e do carregamento de `tailwind.config.ts`. |
+| Vitest | 92/92 em 13 arquivos, sem testes pulados. O relatório detalhado confirmou os 17/17 da Z04, com 8 do simulador, 3 da interface e os 6 de integração listados acima. A repetição concorrente devolveu 201 e 200 com o mesmo ID em cada equipamento. |
+| Playwright | 4/4 em 28,4 s, sem reaproveitar servidor. Os resultados individuais estão abaixo. |
+| OpenAPI e Git | Uma verificação com Node e `yaml` resolveu 305 referências internas e conferiu método, rota, autenticação por cookie e resposta 403 nas oito operações de pontos, equipamentos, comunicação e eventos. `git diff --check` passou e `git status --short` ficou vazio. |
+
+1. **RF05, vínculo.** Depois da recarga, o mesmo ponto de entrada veicular aparecia nos cartões de iDFace Max, iDUHF Lite e Hikvision LPR, nas três categorias correspondentes.
+2. **RF05, comunicação.** O facial exibiu o modelo e a latência em ONLINE e o aviso de tempo esgotado em TIMEOUT. A recarga preservou o estado e o horário local da última tentativa. A comunicação física continuou sem registro.
+3. **T09, repetição.** A antena informou “Evento simulado registrado” e depois “Evento já registrado” para a mesma leitura de TAG de entrada.
+4. **T06, permissões.** Na primeira execução, a navegação fixa interceptou o clique em Sair. A correção reserva espaço acima do conteúdo. O teste verifica a posição do botão e clica sem forçar. `GET /api/v1/devices` respondeu 200 como administrador, 401 após sair e 403 na sessão do porteiro. A tela exibiu a restrição e ocultou os controles de gestão.
+
+Antes do clone, `pnpm test:e2e:z04 --grep T06 --timeout=1000` provocou uma falha controlada. A porta 13004 ficou livre, o schema temporário e as chaves com prefixo da execução desapareceram e uma chave de controle externa permaneceu no Redis. A mesma conferência passou depois da execução completa.
+
+**Hardware pendente.** A Z04 usou simuladores. T11 ainda exige iDFace Max com SecBox e T12 exige antenas UHF e câmeras LPR em bancada, por modelo e firmware. Não houve acionamento físico.
