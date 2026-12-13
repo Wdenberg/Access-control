@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { modoSimulado } from "@/modules/facial/modo";
 import type { AtendimentoStatus, PontoTipo, Prisma } from "@prisma/client";
 import { atendimentoSchema, confirmacaoSchema, liberacaoManualSchema } from "./atendimento.schema";
 import { requirePermission } from "@/lib/auth/middleware";
@@ -102,6 +103,8 @@ export async function listarAtendimentos({
       liberacoesNegadas: negativas.get(a.id) ?? [],
       intencaoLiberacao: a.liberacoes[0] ? { id: a.liberacoes[0].id, operadorId: a.liberacoes[0].operadorId,
         pontoId: a.liberacoes[0].pontosEscopo[0] ?? null, criadoEm: a.liberacoes[0].criadoEm.toISOString() } : null,
+      entradaEm: a.entradaEm?.toISOString() ?? null,
+      finalizadoEm: a.finalizadoEm?.toISOString() ?? null,
       canalConfirmacao: a.canalConfirmacao,
       pontosElegiveis: a.pontosElegiveis,
       validadeFim: a.validadeFim?.toISOString() ?? null,
@@ -147,7 +150,7 @@ export async function criarAtendimento(dados: unknown, usuario: AuthUser) {
 
     // A previous approval can never authorize a new arrival.
     await tx.atendimento.updateMany({
-      where: { ...mesmaPessoa, status: "AUTORIZADO", finalizadoEm: null, liberacoes: { none: {} } },
+      where: { ...mesmaPessoa, status: "AUTORIZADO", finalizadoEm: null, entradaEm: null },
       data: { status: "CANCELADO", finalizadoEm: new Date() },
     });
     const atendimento = await tx.atendimento.create({
@@ -203,7 +206,44 @@ export async function registrarConfirmacao(atendimentoId: string, dados: unknown
   });
 }
 
-// The release is an intention. Passage and physical actuation require separate evidence.
+// As duas vias de entrada disputam o mesmo registro. A transação do chamador
+// também deve gravar a decisão e a intenção antes de liberar o bloqueio.
+export async function consumirEntrada(tx: Prisma.TransactionClient, atendimentoId: string, pontoId: string) {
+  await tx.$queryRaw`SELECT id FROM atendimentos WHERE id = ${atendimentoId} FOR UPDATE`;
+  const visita = await tx.atendimento.findUnique({
+    where: { id: atendimentoId },
+    include: { pessoa: true, visitante: true, unidadeResponsavel: true },
+  });
+  if (!visita) return { error: "Atendimento não encontrado", status: 404 };
+  if (visita.status !== "AUTORIZADO" || visita.finalizadoEm || visita.entradaEm) {
+    return { error: "Atendimento sem autorização de entrada disponível", status: 409 };
+  }
+  const agora = new Date();
+  if (visita.validadeFim && visita.validadeFim <= agora) {
+    await tx.atendimento.update({ where: { id: atendimentoId }, data: { status: "EXPIRADO", finalizadoEm: agora } });
+    return { error: "Autorização expirada", status: 409 };
+  }
+  const pessoa = visita.visitante ?? visita.pessoa;
+  if (!pessoa.ativo || pessoa.tipo === "MORADOR" || !visita.unidadeResponsavel?.ativa ||
+      !visita.confirmadoPor || !visita.confirmadoEm || !visita.validadeFim || !visita.validadeInicio || visita.validadeInicio > agora) {
+    return { error: "Confirmação inválida para entrada temporária", status: 409 };
+  }
+  const morador = await tx.pessoa.findFirst({
+    where: { id: visita.confirmadoPor, ativo: true, tipo: "MORADOR", unidadeId: visita.unidadeResponsavel.id },
+  });
+  if (!morador) return { error: "Vínculo do morador confirmador inativo", status: 409 };
+  const ponto = await tx.ponto.findFirst({
+    where: { id: pontoId, ativo: true, tipo: { in: tiposEntrada } },
+    select: { tipo: true, dispositivos: {
+      where: { ativo: true, responsavelAcionamento: true, tipo: "IDFACE_MAX" }, select: { id: true },
+    } },
+  });
+  if (!ponto || !visita.pontosElegiveis.includes(pontoId)) return { error: "Ponto inelegível para entrada", status: 403 };
+  await tx.atendimento.update({ where: { id: atendimentoId }, data: { entradaEm: agora } });
+  return { pessoaId: pessoa.id, moradorId: morador.id, agora,
+    dispositivoId: ponto.tipo === "ENTRADA_PEDESTRE" ? ponto.dispositivos[0]?.id : undefined };
+}
+
 export async function registrarLiberacaoManual(pontoId: string, dados: unknown, usuario: AuthUser) {
   const perm = requirePermission(usuario, "liberar_manualmente_em_ponto");
   if (perm) return perm;
@@ -211,11 +251,6 @@ export async function registrarLiberacaoManual(pontoId: string, dados: unknown, 
   if (!parsed.success) return { error: "Atendimento e motivo são obrigatórios", status: 422 };
   const { atendimentoId, motivo } = parsed.data;
   return prisma.$transaction(async tx => {
-    await tx.$queryRaw`SELECT id FROM atendimentos WHERE id = ${atendimentoId} FOR UPDATE`;
-    const visita = await tx.atendimento.findUnique({ where: { id: atendimentoId },
-      include: { pessoa: true, visitante: true, unidadeResponsavel: true, liberacoes: { take: 1 } },
-    });
-    const agora = new Date();
     const recusar = async (error: string, status: number) => {
       await tx.auditoria.create({ data: { usuarioId: usuario.usuarioId, acao: "LIBERACAO_NEGADA",
         entidade: "atendimentos", entidadeId: atendimentoId, depois: { pontoId, razao: error } } });
@@ -225,26 +260,26 @@ export async function registrarLiberacaoManual(pontoId: string, dados: unknown, 
     if (!temEscopoNoPonto(usuario, pontoId)) {
       return recusar("Operador sem escopo neste ponto", 403);
     }
-    if (!visita) return recusar("Atendimento não encontrado", 404);
-    if (visita.status !== "AUTORIZADO" || visita.finalizadoEm || visita.liberacoes.length) {
-      return recusar("Atendimento sem autorização de entrada disponível", 409);
-    }
-    if (visita.validadeFim && visita.validadeFim <= agora) {
-      await tx.atendimento.update({ where: { id: atendimentoId }, data: { status: "EXPIRADO", finalizadoEm: agora } });
-      return recusar("Autorização expirada", 409);
-    }
-    const pessoa = visita.visitante ?? visita.pessoa;
-    if (!pessoa.ativo || pessoa.tipo === "MORADOR" || !visita.unidadeResponsavel?.ativa ||
-        !visita.confirmadoPor || !visita.confirmadoEm || !visita.validadeFim || !visita.validadeInicio || visita.validadeInicio > agora) {
-      return recusar("Confirmação inválida para entrada temporária", 409);
-    }
-    const morador = await tx.pessoa.findFirst({ where: { id: visita.confirmadoPor, ativo: true, tipo: "MORADOR", unidadeId: visita.unidadeResponsavel.id } });
-    if (!morador) return recusar("Vínculo do morador confirmador inativo", 409);
-    const ponto = await tx.ponto.findFirst({ where: { id: pontoId, ativo: true, tipo: { in: tiposEntrada } } });
-    if (!ponto || !visita.pontosElegiveis.includes(pontoId)) return recusar("Ponto inelegível para entrada", 403);
+    // A ordem dos bloqueios deve coincidir com a do reconhecimento facial.
+    await tx.$queryRaw`SELECT id FROM dispositivos WHERE "pontoId" = ${pontoId}
+      AND ativo AND "responsavelAcionamento" AND tipo = 'IDFACE_MAX' FOR SHARE`;
+    await tx.$queryRaw`SELECT id FROM pontos WHERE id = ${pontoId} FOR SHARE`;
+    await tx.$queryRaw`SELECT id FROM pessoas WHERE id = (
+      SELECT COALESCE("visitanteId", "pessoaId") FROM atendimentos WHERE id = ${atendimentoId}
+    ) FOR SHARE`;
+    const entrada = await consumirEntrada(tx, atendimentoId, pontoId);
+    if (entrada.error !== undefined) return recusar(entrada.error, entrada.status);
     await tx.liberacaoManual.create({ data: { atendimentoId, operadorId: usuario.usuarioId, motivo, pontosEscopo: [pontoId] } });
+    if (entrada.dispositivoId && modoSimulado()) {
+      await tx.acesso.create({ data: {
+        atendimentoId, pontoId, dispositivoId: entrada.dispositivoId, pessoaId: entrada.pessoaId,
+        tipo: "MANUAL", sentido: "ENTRADA", resultado: "AUTORIZADO", simulado: true,
+        horarioOrigem: entrada.agora, horarioRecebimento: entrada.agora, processadoEm: entrada.agora,
+        comando: { create: { criadoEm: entrada.agora } },
+      } });
+    }
     await tx.auditoria.create({ data: { usuarioId: usuario.usuarioId, acao: "LIBERACAO_MANUAL",
-      entidade: "atendimentos", entidadeId: atendimentoId, depois: { pontoId, moradorId: visita.confirmadoPor } } });
+      entidade: "atendimentos", entidadeId: atendimentoId, depois: { pontoId, moradorId: entrada.moradorId } } });
     return { ok: true };
   });
 }

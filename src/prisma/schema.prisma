@@ -153,6 +153,10 @@ enum PessoaTipo {
 model Credencial {
   id            String           @id @default(cuid())
   pessoaId      String
+  dispositivoId String?
+  pontoId       String?
+  tipoPonto     PontoTipo?
+  simulado      Boolean          @default(false)
   tipo          CredencialTipo
   valor         String
   ativa         Boolean          @default(true)
@@ -160,7 +164,10 @@ model Credencial {
   revogadaEm    DateTime?
 
   pessoa        Pessoa           @relation(fields: [pessoaId], references: [id], onDelete: Cascade)
+  dispositivo   Dispositivo?     @relation(fields: [dispositivoId], references: [id], onDelete: Restrict)
+  ponto         Ponto?           @relation(fields: [pontoId], references: [id], onDelete: Restrict)
 
+  @@unique([dispositivoId, simulado, tipo, valor])
   @@index([pessoaId])
   @@index([tipo, valor])
   @@map("credenciais")
@@ -230,6 +237,7 @@ model Ponto {
   observacoesSimuladas ObservacaoVeicular[]
   eventosSimulados EventoSimulado[]
   dispositivos  Dispositivo[]
+  credenciais   Credencial[]
   acessos       Acesso[]
   atendimentos  Atendimento[]
 
@@ -264,6 +272,7 @@ model Dispositivo {
   ponto         Ponto            @relation(fields: [pontoId], references: [id], onDelete: Cascade)
   observacoesSimuladas ObservacaoVeicular[]
   eventosSimulados EventoSimulado[]
+  credenciais   Credencial[]
   acessos       Acesso[]
 
   @@index([pontoId])
@@ -299,17 +308,37 @@ model Acesso {
   horarioOrigem DateTime
   horarioRecebimento DateTime @default(now())
   processadoEm  DateTime?
+  eventoExterno String?
+  simulado      Boolean      @default(false)
+  motivo        String?
+  atendimentoId String?
 
+  atendimento   Atendimento? @relation(fields: [atendimentoId], references: [id], onDelete: Restrict)
+  comando       ComandoAcesso?
   ponto         Ponto        @relation(fields: [pontoId], references: [id], onDelete: Restrict)
   dispositivo   Dispositivo? @relation(fields: [dispositivoId], references: [id], onDelete: SetNull)
   pessoa        Pessoa?      @relation(fields: [pessoaId], references: [id], onDelete: SetNull)
   veiculo       Veiculo?     @relation(fields: [veiculoId], references: [id], onDelete: SetNull)
 
+  @@unique([dispositivoId, simulado, eventoExterno])
+  @@index([pontoId, horarioRecebimento])
   @@index([pontoId, horarioOrigem])
   @@index([pessoaId, horarioOrigem])
   @@index([veiculoId, horarioOrigem])
   @@index([resultado])
   @@map("acessos")
+}
+
+model ComandoAcesso {
+  id          String   @id @default(uuid())
+  acessoId    String   @unique
+  estado      String   @default("PENDENTE")
+  criadoEm    DateTime @default(now())
+  acionadoEm  DateTime?
+  passagemEm  DateTime?
+  acesso      Acesso   @relation(fields: [acessoId], references: [id], onDelete: Restrict)
+
+  @@map("comandos_acesso")
 }
 
 enum AcessoTipo {
@@ -356,7 +385,9 @@ model Atendimento {
   criadoEm              DateTime          @default(now())
   atualizadoEm          DateTime          @updatedAt
   finalizadoEm          DateTime?
+  entradaEm             DateTime?
 
+  acessos               Acesso[]
   pessoa                Pessoa            @relation("PessoaAtendimento", fields: [pessoaId], references: [id], onDelete: Restrict)
   visitante             Pessoa?           @relation("VisitanteAtendimento", fields: [visitanteId], references: [id], onDelete: SetNull)
   unidadeResponsavel    Unidade?          @relation(fields: [unidadeResponsavelId], references: [id], onDelete: SetNull)

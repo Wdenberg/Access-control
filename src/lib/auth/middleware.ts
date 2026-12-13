@@ -6,6 +6,7 @@ import { limitResponse } from "@/lib/rate-limit";
 
 export interface AuthUser {
   usuarioId: string;
+  nome: string;
   email: string;
   papel: string;
   permissoes: string[];

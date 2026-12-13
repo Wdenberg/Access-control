@@ -18,8 +18,8 @@ A API humana começa em `/api/v1`. Valide entrada e saída pública com schemas 
 | GET /api/v1/auditoria                                                       | Consultar auditoria administrativa por entidade                    |
 | POST /api/v1/devices/{id}/connection-test                                   | Teste de comunicação com o simulador local                         |
 | POST /api/v1/devices/{id}/eventos-simulados                                  | Registro idempotente por dispositivo e identificador externo       |
-| GET /api/v1/access-events                                                   | Histórico por ponto, sentido e período previsto para a integração física |
-| GET /api/v1/access-events/stream                                            | Atualização autenticada com cursor prevista para a integração física |
+| GET /api/v1/access-events                                                   | Histórico facial e de decisões manuais simuladas por ponto, sentido e período |
+| GET /api/v1/access-events/stream                                            | Página atual por SSE com versão para retomada |
 | GET /api/v1/openapi.json                                                    | Contrato OpenAPI                                                   |
 
 Use 401 para sessão ausente/inválida, 403 para permissão insuficiente, 409 para conflito de estado, 422 para validação e 429 com Retry-After ao exceder o limite. Separe autorização de mídia do acesso à lista.
@@ -46,6 +46,26 @@ Em Configurações, um usuário com `gerenciar_contas_permissoes_pontos_disposit
 - Os testes e eventos novos exigem ponto e equipamento ativos. A API retorna 409 em caso de desativação. A simulação registra observações sem comandar uma porta ou cancela.
 
 A validação física permanece pendente por modelo e firmware. T11 cobre reconhecimento, SecBox, revogação e indisponibilidade. T12 cobre UHF e LPR, incluindo leituras repetidas, faixa adjacente, ausência de foto e reinício.
+
+### Z05 — iDFace Max com SecBox
+
+Em Configurações crie uma entrada ou saída de pedestres. Vincule um iDFace Max ativo e marque-o como responsável pelo acionamento. A SecBox é comandada pela ação do Max. Um segundo acionador no mesmo ponto não é necessário. Use uma base isolada por ambiente porque a confirmação de visita é compartilhada entre as vias de entrada.
+
+Para simular, deixe `CONTROL_ID_DEVICES` vazio e defina `FACIAL_SIMULATION=true` na base de teste. Em desenvolvimento a simulação é padrão na ausência da flag. Em produção a ativação exige a flag explícita. Qualquer valor não vazio em `CONTROL_ID_DEVICES` desabilita a simulação facial, inclusive JSON inválido. Nunca alterne o modo em uma base operacional.
+
+1. Em Cadastros, abra a ficha com permissão de gestão. Consulte `GET /api/v1/faciais?pessoaId=...` e envie `{"pessoaId":"p1","dispositivoId":"max","userId":"17"}` a `POST /api/v1/faciais`. O vínculo central pressupõe que o ID local foi conferido no terminal. Um ID revogado não é reutilizado no mesmo equipamento e modo. Para revogar envie `{"ativa":false}` a `PATCH /api/v1/faciais/{id}`. O cadastro e a remoção da biometria local são passos separados de bancada.
+2. Na ficha, escolha a resposta simulada e use **Simular reconhecimento**. A rota `POST /api/v1/devices/{id}/facial-simulado` recebe `userId` decimal como texto, `eventoExterno`, `horarioOrigem` ISO com fuso e `cenario` opcional. ACIONADO registra o retorno, PASSAGEM acrescenta a evidência de passagem e TIMEOUT mantém a incerteza. A primeira decisão retorna 201, a repetida retorna 200 sem nova intenção. O endpoint de observação da Z04 continua sem efeito de autorização.
+3. Em Controle de Acesso filtre por `pontoId`, `sentido`, `inicio` e `fim` (instantes ISO inclusivos na origem). O histórico usa `take` e `cursor`, em ordem de recebimento decrescente. O SSE revalida a sessão e a página a cada cinco segundos. O campo `id` do SSE é a versão da página, incluindo evidências. Ao retomar com `Last-Event-ID` igual, recebe apenas comentário de conexão até a próxima alteração. Use a consulta paginada para recuperar eventos anteriores. Após `DEVICE_TIMEOUT_MS` sem confirmação, o painel apresenta a intenção pendente como incerta. A gestão pode reconciliar em `POST /api/v1/access-events/{id}/evidencia-simulada` com `{"estado":"ACIONADO"}` ou `{"estado":"PASSAGEM"}`, sem reenviar o comando.
+
+#### Contrato de bancada
+
+As rotas de equipamento estão fora da API humana em `/api/control-id/{id}/`. O ID do caminho é interno. Configure `CONTROL_ID_DEVICES` no servidor como um objeto JSON indexado por esse ID. Cada valor exige `deviceId`, `portalId`, `identifierId` (leitor facial), `secBoxId` e `token`, todos strings. Use IDs decimais conferidos em bancada e um segredo aleatório exclusivo de pelo menos 32 bytes por terminal, codificado em hexadecimal. Guarde-o fora do repositório. O integrador de rede deve autenticar a origem e fornecer `Authorization: Bearer` com essa chave via TLS. Não confie em cabeçalhos repassados de redes externas. A compatibilidade nativa com esse cabeçalho não foi comprovada. O limite é 120 requisições por minuto por dispositivo e 8192 bytes por corpo. Sem Redis ou persistência, não conceda acesso.
+
+- `POST session_is_valid.fcgi` valida a identidade de bancada e devolve `session_is_valid`. `POST device_is_alive.fcgi` recebe JSON com `access_logs` inteiro não negativo e responde 200 vazio. Ambos atualizam a última comunicação do Max ativo.
+- `POST new_user_identified.fcgi` recebe formulário URL-encoded com `device_id`, `portal_id`, `identifier_id`, `uuid`, `time` Unix em segundos, `event` e `user_id`. A janela de relógio de ±30 segundos e os códigos de entrada 7 (identificado) e 3 (desconhecido) são premissas do simulador. Sem identificador confiável não há fallback. A primeira autorização confirmada no banco retorna `result.event=7` e uma ação `sec_box` para o ID configurado. Uma recusa ou repetição válida retorna 6 sem ação. Não envie uma segunda abertura. A operação manual registra somente a intenção do operador. O comando manual simulado é criado apenas no ambiente de simulação.
+- `POST evidencias` recebe JSON normalizado pelo integrador com `uuid` da identificação original e `estado` TIMEOUT, ACIONADO ou PASSAGEM. O Monitor bruto precisa de correlação validada por firmware. A abertura de uma porta por si só não comprova passagem.
+
+Confira [modo online](https://www.controlid.com.br/docs/access-api-pt/modos-de-operacao/configurar-modo-online/) e [eventos e respostas](https://www.controlid.com.br/docs/access-api-pt/modos-de-operacao/eventos-de-identificacao-online/) antes da bancada. Preserve a saída de emergência e mantenha a política autônoma desativada até homologação.
 
 ### Homologação em bancada
 

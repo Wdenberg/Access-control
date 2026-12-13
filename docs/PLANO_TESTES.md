@@ -107,3 +107,49 @@ A revisão `ad591d3cb7e1b0ecd4d5347a4677d7a88947c906` passou em clone local feit
 Antes do clone, `pnpm test:e2e:z04 --grep T06 --timeout=1000` provocou uma falha controlada. A porta 13004 ficou livre, o schema temporário e as chaves com prefixo da execução desapareceram e uma chave de controle externa permaneceu no Redis. A mesma conferência passou depois da execução completa.
 
 **Hardware pendente.** A Z04 usou simuladores. T11 ainda exige iDFace Max com SecBox e T12 exige antenas UHF e câmeras LPR em bancada, por modelo e firmware. Não houve acionamento físico.
+
+## Z05 — Fluxo facial
+
+Em 13/12/2026 foram usados Windows, Node.js 26.14.0, pnpm 12.26.0, PostgreSQL 16 e Redis 7 descartáveis. A pasta de referência no repositório é [Control_iD_Documentacao](Control_iD_Documentacao/README.md). A [integração de bancada](API_E_INTEGRACOES.md#contrato-de-bancada) usa identificadores e chaves fictícias nos testes. RF01, RF04, RF06, RF07 e RF08 são os critérios desta fatia. RF03 e RF05 fornecem a ficha e o vínculo com o ponto.
+
+### Reprodução
+
+Use uma cópia com as alterações da etapa, sem servidor ligado à mesma pasta. O exemplo usa bancos exclusivos de teste com as portas de loopback desta execução. Para o navegador, use o Chromium do Playwright conforme Z04.
+
+```powershell
+$env:TEST_DATABASE_URL = "postgresql://z05:z05_lab@127.0.0.1:15435/z05_test?schema=public"
+$env:TEST_REDIS_URL = "redis://127.0.0.1:16382/15"
+$env:DATABASE_URL = $env:TEST_DATABASE_URL
+$env:REDIS_URL = $env:TEST_REDIS_URL
+pnpm install --frozen-lockfile
+pnpm db:generate
+pnpm db:migrate:deploy
+pnpm lint
+pnpm typecheck
+pnpm test --no-file-parallelism
+pnpm test:e2e:z05 --timeout=150000
+pnpm build
+```
+
+O script de navegador reutiliza o isolamento da Z04, com schema e prefixo Redis temporários, segredos efêmeros, simulação habilitada e callbacks externos desabilitados. A execução concorrente de arquivos de integração durante um build atingiu o limite do bloqueio de migrations do Prisma na Z03 e o tempo de um teste Z04. A execução em sequência preserva as disputas simultâneas dentro dos testes T04 e T09.
+
+### Evidências
+
+| Verificação | Resultado |
+|---|---|
+| Banco e contrato | Nove migrations aplicadas em base vazia. OpenAPI 0.5.0 com 408 referências internas resolvidas. Os métodos das 12 operações faciais correspondem às rotas e indicam autenticação e recusa 403. |
+| Vitest | 119 testes em 17 arquivos, sem saltos. A Z05 acrescentou 12 casos da regra de morador, 7 do adaptador e 7 de integração. |
+| T01–T04 | Revogação, ponto, sentido, credencial, pessoa e unidade inativos ou inelegíveis. Visitante e prestador aguardam confirmação. A liberação manual e a identificação concorrem pela mesma entrada. Só uma vence. A saída é única e uma nova chegada exige outra confirmação. |
+| T06–T09 | Sessão humana, CSRF, gestão, autenticação do terminal, 64 bits, origem e portal, recusa de repetições, mídia restrita, horário, CPF mascarado, unidade e destino. O SSE retoma por versão e transmite a evidência tardia sem novo comando. |
+| T10 | No Chromium, a conta de teste cadastra um visitante, vincula o ID ao Max, obtém recusa enquanto pendente, confirma a chegada, simula reconhecimento, revoga, recebe nova recusa e consulta o histórico. O teste usa Enter e verifica reconciliação, filtro de sentido e ausência do botão de liberação após consumo facial. |
+| T11 simulado | Uma autorização entrega uma única ação SecBox. Falhas injetadas de persistência e do limitador impedem concessão. O retorno do dispositivo atualiza a comunicação. TIMEOUT, ACIONADO e PASSAGEM são observáveis separadamente. |
+
+Em um schema adicional, `prisma db execute` aplicou 0001–0008, inseriu uma visita com duas liberações manuais e outra sem liberação e aplicou 0009. A verificação SQL confirmou o primeiro horário em `entradaEm` e o campo nulo na segunda visita.
+
+O Chromium passou em 1/1 cenário com SSE e conferiu contraste mínimo de 4,5:1 nos três indicadores de decisão em Dia e Noite. A instalação com lockfile congelado, a geração do Prisma 5.22.0, o teste de navegador e o build Next.js 15.5.29 passaram em cópia temporária sem `.env`. A cópia evitou interromper um processo Node que mantinha a DLL do Prisma em uso no diretório original. Typecheck, lint e `git diff --check` passaram. Permanecem avisos de `_config` em `src/lib/config.test.ts`, integração ESLint do Next.js, API CJS do Vite e tipo de módulo de `tailwind.config.ts`.
+
+### T11 físico pendente
+
+O aceite da Z05 continua aberto. Em bancada isolada execute [o procedimento](Control_iD_Documentacao/HOMOLOGACAO/PROCEDIMENTO.md) e registre COM-01 a COM-08 e FAC-01 a FAC-05 na [matriz](Control_iD_Documentacao/matriz_homologacao.csv). Registre modelo, série, firmware, licença, portal, leitor e SecBox. Confira cadastro local com foto e consulta posterior, reconhecimento presencial, revogação, desconhecido, visitante antes e depois da confirmação, negativa sem comando e retransmissão sem dupla abertura. Observe separadamente o acionamento e a passagem.
+
+Valide autenticação e normalização no integrador de rede, IDs e códigos recebidos, precisão do relógio, MIME, latência, correlação do Monitor, acionamento manual específico do modelo, contingência e saída de emergência. Repita com interrupção real e retorno da LAN e do servidor. Registre versões e amostras sanitizadas. Os testes de software não acionaram equipamento físico nem aprovaram firmware, política autônoma ou retenção de biometria.

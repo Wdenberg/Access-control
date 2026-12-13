@@ -7,6 +7,18 @@
 
 Use CSS custom properties por tema para fundo, superfícies, texto, bordas, foco, destaque e estados. A distribuição descreve a hierarquia visual. Teste contraste de texto, botões e foco nas duas paletas. Use texto e ícones junto à cor de estado. Mantenha seletor Dia/Noite e preferência por operador, com tema do sistema como padrão inicial.
 
+## Ícones
+
+Use o componente `Icone` com a coleção gratuita Stroke Rounded do [Hugeicons para React](https://hugeicons.com/docs/integrations/react/quick-start). Importe cada desenho pelo caminho individual de `@hugeicons/core-free-icons` para servir os SVGs localmente. Os traços acompanham a cor do texto. O ícone é decorativo e o controle recebe um rótulo acessível mesmo quando o texto visível é abreviado no celular.
+
+A marca, o favicon e o atalho do celular usam `Building03Icon`. Os arquivos em `public/` usam o azul patrimonial e o ouro velho do tema Dia.
+
+## Início e recursos
+
+A Home em `/` e a página pública `/recursos` mantêm a marca e o seletor de tema no cabeçalho. Os quatro menus aparecem nas páginas operacionais. Na Home, o formulário fica à esquerda e a apresentação à direita. No celular, o formulário vem primeiro.
+
+Após o login, quem tem acesso ao painel segue para Controle de Acesso. As demais contas seguem para Configurações, que mantém suas verificações de permissão. Com sessão ativa, a Home apresenta o nome e o link para continuar. O botão de proposta abre o WhatsApp comercial em outra aba com mensagem editável. O envio fica a cargo da pessoa interessada.
+
 ## Menus
 
 - **Controle de Acesso**. Fluxo facial, filtros de ponto e período, fila Aguardando morador.

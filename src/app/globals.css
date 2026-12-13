@@ -606,9 +606,45 @@ a:focus-visible {
   padding: 0 var(--space-4);
 }
 
-/* Reserva espaço para a navegação fixa, com duas linhas no celular. */
+.main-nav-brand, .main-nav-brand:hover { color: var(--color-text-on-primary); }
+.main-nav-links { display: flex; padding: var(--space-1); }
+.main-nav-links a {
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text-secondary);
+}
+.main-nav-links a:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text-primary);
+}
+.main-nav-links a[aria-current="page"] {
+  color: var(--color-text-inverse);
+  background: var(--color-text-on-primary);
+}
+.main-nav-theme { padding: var(--space-2); cursor: pointer; }
+.main-nav-dev { padding: var(--space-1) var(--space-2); }
+
+@media (40rem <= width < 64rem) {
+  .main-nav-links { justify-content: center; }
+  .main-nav-links a { padding-inline: var(--space-2); }
+}
+
+@media (width < 40rem) {
+  .main-nav-links {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    padding-inline: 0;
+  }
+  .main-nav-links a {
+    flex-direction: column;
+    gap: var(--space-1);
+    padding: var(--space-1);
+    font-size: 0.6875rem;
+  }
+}
+
+/* Abaixo de lg os quatro menus passam para a segunda linha. */
 main.container { padding-top: 5rem; }
-@media (max-width: 767px) {
+@media (width < 64rem) {
   main.container { padding-top: 8rem; }
 }
 
@@ -715,7 +751,7 @@ main.container { padding-top: 5rem; }
 .config-page h2 { font-size: 1.3rem; font-weight: 650; }
 .config-page h3, .config-page h4 { font-weight: 650; }
 .config-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
-.config-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr)); align-items: start; gap: 1rem; padding: 0; border: 0; margin: 1rem 0; }
+.config-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr)); align-items: stretch; gap: 1rem; padding: 0; border: 0; margin: 1rem 0; }
 .config-card { padding: 1.25rem; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
 .config-card article { padding-block: 0.875rem; }
 .config-card article + article { border-top: 1px solid var(--color-border); }
@@ -732,11 +768,6 @@ main.container { padding-top: 5rem; }
 .config-page :focus-visible { outline: 2px solid var(--color-text-primary); outline-offset: 2px; }
 
 /* Cadastros e atendimento na portaria */
-body:has(.portaria-page) nav a { color: var(--color-text-primary); }
-body:has(.portaria-page) nav a[aria-current="page"] {
-  color: var(--color-text-inverse);
-  background: var(--color-text-on-primary);
-}
 .portaria-page {
   gap: var(--space-5);
   grid-template-columns: minmax(0, 1fr);

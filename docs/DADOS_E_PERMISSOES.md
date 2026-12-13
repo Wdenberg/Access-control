@@ -40,6 +40,14 @@ Concessão exige permissão administrativa e só pode incluir privilégios que o
 
 As alterações de pessoas e unidades gravam na mesma transação o operador, a ação, o ID do registro e os nomes dos campos alterados. Na edição, omitir o CPF conserva o documento. Enviar `null` remove o CPF e a máscara.
 
+## Z05 — vínculos e comandos
+
+A gestão de dispositivos autoriza listar, vincular e revogar o ID facial na ficha, simular reconhecimento e adicionar evidência simulada. A leitura de eventos e o SSE exigem acesso ao painel. Para `GET /api/v1/access-events/{id}/foto` o servidor exige também cadastro de pessoas ou gestão. O painel recebe apenas um indicador de foto. O endpoint lê JPEG privado em `MEDIA_DIR` pela chave local do acesso ou da pessoa (nome simples com extensão .jpg), limita pelo `MAX_UPLOAD_SIZE` e impede cache. Configure armazenamento protegido e retenção antes de incluir mídia real. Nenhuma rota desta etapa coleta templates ou envia fotos ao terminal.
+
+A migração 0009 vincula a credencial ao modo, equipamento, ponto e sentido original. A regra do piloto exige vínculo ativo, ponto de pedestres ativo, Max ativo responsável pelo acionamento e pessoa ativa. Moradores precisam de unidade ativa. Para temporários, a última chegada deve ter confirmação válida e ponto elegível. A primeira decisão de entrada manual ou facial consome `entradaEm` sob bloqueio. Liberações anteriores recebem a data da primeira intenção manual. A saída facial exige a última visita autorizada e consumida ainda aberta, mesmo após o fim do prazo de entrada, e grava `finalizadoEm`. Nova chegada exige nova confirmação.
+
+O acesso conserva os horários da origem e do recebimento e a decisão. A unicidade por dispositivo, modo e identificador evita duplicação. Cada acesso autorizado do simulador ou do callback tem um único registro em `comandos_acesso`. A evidência de acionamento e a de passagem têm datas independentes de recebimento. O histórico usa os dados cadastrais atuais e o destino do atendimento. Vínculos, decisões, evidências e operações manuais ficam na auditoria.
+
 Cada chegada vincula a unidade responsável ao atendimento. Para prestadores, `destinoServico` identifica separadamente o local do serviço, inclusive em área comum. A migração 0008 preserva o histórico anterior com o campo nulo. A consulta exibe “Destino não informado” para esses prestadores.
 
 O operador informa o canal, a decisão e, para aprovar, a validade futura e os pontos de entrada. O horário é apresentado no fuso da instalação. Uma nova chegada exige outra confirmação e cancela a autorização anterior ainda disponível. Na liberação, o bloqueio do atendimento serializa as tentativas. A primeira intenção consome a entrada. A evidência de passagem depende do equipamento.

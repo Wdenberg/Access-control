@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ZartDomus API
-  version: "0.4.0"
+  version: "0.5.0"
   description: API para controle de acesso local de condomínio
   contact:
     name: ZartDomus Team
@@ -9,6 +9,8 @@ servers:
   - url: /api/v1
     description: Development server
 tags:
+  - name: facial
+    description: iDFace Max e SecBox em bancada
   - name: auth
     description: Autenticação e sessão
   - name: health
@@ -31,11 +33,106 @@ tags:
     description: Auditoria operacional
 components:
   securitySchemes:
+    terminalAuth:
+      type: http
+      scheme: bearer
     cookieAuth:
       type: apiKey
       in: cookie
       name: access_token
   schemas:
+    FacialId:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+    FacialUsuario:
+      type: string
+      pattern: '^[1-9][0-9]{0,18}$'
+      description: ID decimal positivo até 9223372036854775807 no terminal.
+    Evidencia:
+      type: string
+      enum: [TIMEOUT, ACIONADO, PASSAGEM]
+    Faciais:
+      type: object
+      required: [simulado, dispositivos, credenciais]
+      properties:
+        simulado: { type: boolean }
+        dispositivos:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              modelo: { type: string }
+              ponto: { type: object, properties: { nome: { type: string } } }
+        credenciais:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              dispositivoId: { type: string }
+              valor: { $ref: '#/components/schemas/FacialUsuario' }
+              ativa: { type: boolean }
+    DecisaoFacial:
+      type: object
+      required: [acessoId, resultado, repetido]
+      properties:
+        acessoId: { type: string }
+        resultado: { type: string, enum: [AUTORIZADO, NEGADO, NAO_CADASTRADO] }
+        repetido: { type: boolean }
+    Acessos:
+      type: object
+      required: [items, simulacaoAtiva]
+      properties:
+        simulacaoAtiva: { type: boolean }
+        nextCursor: { type: string }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              pontoId: { type: string }
+              ponto: { type: string }
+              dispositivoId: { type: [string, "null"] }
+              origem: { type: string, enum: [MANUAL, FACIAL] }
+              horarioOrigem: { type: string, format: date-time }
+              horarioRecebimento: { type: string, format: date-time }
+              sentido: { type: string, enum: [ENTRADA, SAIDA, DESCONHECIDO] }
+              simulado: { type: boolean }
+              nome: { type: [string, "null"] }
+              tipo: { enum: [MORADOR, VISITANTE, PRESTADOR, null] }
+              bloco: { type: [string, "null"] }
+              apartamento: { type: [string, "null"] }
+              cpfMascarado: { type: [string, "null"] }
+              destinoServico: { type: [string, "null"] }
+              foto: { type: boolean }
+              resultado: { type: string }
+              motivo: { type: [string, "null"] }
+              comando: { enum: [PENDENTE, INCERTO, ACIONADO, null] }
+              acionadoEm: { type: [string, "null"], format: date-time }
+              passagemEm: { type: [string, "null"], format: date-time }
+    ControlResultado:
+      type: object
+      required: [result]
+      properties:
+        result:
+          type: object
+          required: [event, actions]
+          properties:
+            event: { type: integer, enum: [6, 7] }
+            user_id: { type: integer, format: int64 }
+            portal_id: { type: integer, format: int64 }
+            actions:
+              type: array
+              maxItems: 1
+              items:
+                type: object
+                properties:
+                  action: { const: sec_box }
+                  parameters: { type: string }
     ErrorResponse:
       type: object
       properties:
@@ -167,7 +264,6 @@ components:
           properties:
             email: { type: [string, "null"] }
             telefone: { type: [string, "null"] }
-            fotoUrl: { type: [string, "null"] }
             ativo: { type: boolean }
             unidade: { $ref: '#/components/schemas/UnidadeResumo' }
             veiculos: { type: array, items: { $ref: '#/components/schemas/VeiculoDTO' } }
@@ -300,6 +396,8 @@ components:
         operadorConfirmacao: { $ref: '#/components/schemas/Participante' }
         pontosElegiveis: { type: array, items: { type: string } }
         validadeFim: { type: [string, "null"], format: date-time }
+        entradaEm: { type: [string, "null"], format: date-time }
+        finalizadoEm: { type: [string, "null"], format: date-time }
         intencaoLiberacao:
           type: [object, "null"]
           description: Registro da intenção de entrada, independente da evidência de passagem física.
@@ -614,6 +712,342 @@ components:
             $ref: '#/components/schemas/ErrorResponse'
 
 paths:
+  /faciais:
+    get:
+      tags: [facial]
+      summary: Consultar vínculos e terminais elegíveis com permissão de gestão
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: pessoaId, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Sucesso
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Faciais' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
+    post:
+      tags: [facial]
+      summary: Vincular ID local do Max a uma pessoa com permissão de gestão
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pessoaId, dispositivoId, userId]
+              properties:
+                pessoaId: { type: string }
+                dispositivoId: { type: string }
+                userId: { $ref: '#/components/schemas/FacialUsuario' }
+      responses:
+        '201':
+          description: Sucesso
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FacialId' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
+  /faciais/{id}:
+    patch:
+      tags: [facial]
+      summary: Revogar vínculo central com permissão de gestão
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ativa]
+              properties:
+                ativa: { const: false }
+      responses:
+        '200':
+          description: Sucesso
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FacialId' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
+  /devices/{id}/facial-simulado:
+    post:
+      tags: [facial]
+      summary: Simular reconhecimento e resposta da SecBox com permissão de gestão
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [userId, eventoExterno, horarioOrigem]
+              properties:
+                userId: { $ref: '#/components/schemas/FacialUsuario' }
+                eventoExterno: { type: string, pattern: '^[a-zA-Z0-9_.:-]{1,100}$' }
+                horarioOrigem: { type: string, format: date-time }
+                cenario: { $ref: '#/components/schemas/Evidencia' }
+      responses:
+        '200':
+          description: Repetição sem novo comando
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DecisaoFacial' }
+        '201':
+          description: Decisão registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DecisaoFacial' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
+  /access-events/{id}/evidencia-simulada:
+    post:
+      tags: [facial]
+      summary: Reconciliar evento simulado com permissão de gestão
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [estado]
+              properties:
+                estado: { $ref: '#/components/schemas/Evidencia' }
+      responses:
+        '200':
+          description: Sucesso
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FacialId' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
+  /access-events:
+    get:
+      tags: [facial]
+      summary: Consultar histórico facial e manual do painel
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Take' }
+        - { name: pontoId, in: query, schema: { type: string } }
+        - { name: sentido, in: query, schema: { enum: [ENTRADA, SAIDA, DESCONHECIDO] } }
+        - { name: inicio, in: query, schema: { type: string, format: date-time } }
+        - { name: fim, in: query, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          description: Sucesso
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Acessos' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
+  /access-events/stream:
+    get:
+      tags: [facial]
+      summary: Atualizar a página do painel por SSE com retomada por versão
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: Last-Event-ID, in: header, schema: { type: string } }
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Take' }
+        - { name: pontoId, in: query, schema: { type: string } }
+        - { name: sentido, in: query, schema: { enum: [ENTRADA, SAIDA, DESCONHECIDO] } }
+        - { name: inicio, in: query, schema: { type: string, format: date-time } }
+        - { name: fim, in: query, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+            description: Cada mensagem SSE traz uma página Acessos em JSON. Sem alteração, envia comentário de conexão.
+            content:
+              text/event-stream:
+                schema: { type: string }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
+  /access-events/{id}/foto:
+    get:
+      tags: [facial]
+      summary: Consultar JPEG privado com permissão de painel e de cadastro ou gestão
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: Sucesso
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
+  /control-id/{id}/device_is_alive.fcgi:
+    servers: [{ url: /api }]
+    post:
+      tags: [facial]
+      summary: Registrar retorno do Max sem criar acesso
+      security: [{ terminalAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [access_logs]
+              properties:
+                access_logs: { type: integer, minimum: 0 }
+      responses:
+        '200': { description: Corpo vazio }
+        '401': { description: Identidade inválida }
+        '403': { description: Terminal ou ponto indisponível }
+        '413': { description: Corpo acima de 8192 bytes }
+        '415': { description: Requer JSON }
+        '422': { description: Contagem de logs inválida }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { description: Serviço indisponível }
+  /control-id/{id}/session_is_valid.fcgi:
+    servers: [{ url: /api }]
+    post:
+      tags: [facial]
+      summary: Validar identidade de bancada do Max pelo Bearer do integrador
+      security: [{ terminalAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: Identidade válida
+          content:
+            application/json:
+              schema: { type: object, properties: { session_is_valid: { const: true } } }
+        '401': { description: Identidade inválida }
+        '403': { description: Terminal ou ponto indisponível }
+        '413': { description: Corpo acima de 8192 bytes }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { description: Serviço indisponível }
+  /control-id/{id}/new_user_identified.fcgi:
+    servers: [{ url: /api }]
+    post:
+      tags: [facial]
+      summary: Identificação Pro de bancada até 8192 bytes e diferença máxima de 30 segundos
+      security: [{ terminalAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: true
+              required: [device_id, portal_id, identifier_id, uuid, time, event]
+              properties:
+                device_id: { $ref: '#/components/schemas/FacialUsuario' }
+                portal_id: { $ref: '#/components/schemas/FacialUsuario' }
+                identifier_id: { type: string }
+                user_id: { type: string }
+                uuid: { type: string }
+                time: { type: string, pattern: '^[0-9]{10}$' }
+                event: { enum: ['3', '7'] }
+      responses:
+        '200':
+          description: Decisão central. Repetição devolve negativa sem ação.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ControlResultado' }
+        '401': { description: Recusa sem ação, content: { application/json: { schema: { $ref: '#/components/schemas/ControlResultado' } } } }
+        '403': { description: Recusa sem ação, content: { application/json: { schema: { $ref: '#/components/schemas/ControlResultado' } } } }
+        '404': { description: Recusa sem ação, content: { application/json: { schema: { $ref: '#/components/schemas/ControlResultado' } } } }
+        '409': { description: Recusa sem ação, content: { application/json: { schema: { $ref: '#/components/schemas/ControlResultado' } } } }
+        '413': { description: Recusa sem ação, content: { application/json: { schema: { $ref: '#/components/schemas/ControlResultado' } } } }
+        '415': { description: Recusa sem ação, content: { application/json: { schema: { $ref: '#/components/schemas/ControlResultado' } } } }
+        '422': { description: Recusa sem ação, content: { application/json: { schema: { $ref: '#/components/schemas/ControlResultado' } } } }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
+  /control-id/{id}/evidencias:
+    servers: [{ url: /api }]
+    post:
+      tags: [facial]
+      summary: Receber evidência normalizada pelo integrador de bancada
+      security: [{ terminalAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [uuid, estado]
+              properties:
+                uuid: { type: string }
+                estado: { $ref: '#/components/schemas/Evidencia' }
+      responses:
+        '200':
+          description: Sucesso
+          content:
+            application/json:
+              schema: { type: object, properties: { recebido: { const: true } } }
+        '401': { description: Recusa sem ação, content: { application/json: { schema: { $ref: '#/components/schemas/ControlResultado' } } } }
+        '403': { description: Recusa sem ação, content: { application/json: { schema: { $ref: '#/components/schemas/ControlResultado' } } } }
+        '404': { description: Recusa sem ação, content: { application/json: { schema: { $ref: '#/components/schemas/ControlResultado' } } } }
+        '409': { description: Recusa sem ação, content: { application/json: { schema: { $ref: '#/components/schemas/ControlResultado' } } } }
+        '413': { description: Recusa sem ação, content: { application/json: { schema: { $ref: '#/components/schemas/ControlResultado' } } } }
+        '415': { description: Recusa sem ação, content: { application/json: { schema: { $ref: '#/components/schemas/ControlResultado' } } } }
+        '422': { description: Recusa sem ação, content: { application/json: { schema: { $ref: '#/components/schemas/ControlResultado' } } } }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
   /auth/csrf:
     get:
       tags: [auth]

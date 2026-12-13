@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Faciais } from "./Faciais";
 import type { FormEvent } from "react";
 import { api } from "@/components/configuracoes/api";
 import { atendimentoSchema } from "@/modules/atendimento/atendimento.schema";
@@ -41,8 +42,8 @@ function Veiculos({ pessoa, editar, atualizar }: DadosFicha) {
     {op.erro && <p role="alert">{op.erro}</p>}<p role="status">{op.aviso}</p></section>;
 }
 
-export function Ficha({pessoa, editar, unidades, pontos, abrirEdicao, atualizar}: DadosFicha & {
-  unidades: Unidade[]; pontos: Ponto[]; abrirEdicao: () => void;
+export function Ficha({pessoa, admin, editar, unidades, pontos, abrirEdicao, atualizar}: DadosFicha & {
+  admin: boolean; unidades: Unidade[]; pontos: Ponto[]; abrirEdicao: () => void;
 }) {
   const op = useOperacao();
   function abrir(e: FormEvent<HTMLFormElement>) {
@@ -61,6 +62,7 @@ export function Ficha({pessoa, editar, unidades, pontos, abrirEdicao, atualizar}
       {pessoa.email && <><dt>E-mail</dt><dd>{pessoa.email}</dd></>}
       {pessoa.telefone && <><dt>Telefone</dt><dd>{pessoa.telefone}</dd></>}</dl>
     {editar && <button className="btn btn-secondary" onClick={abrirEdicao}>Editar pessoa</button>}
+    {admin && <Faciais pessoa={pessoa}/>}
     {pessoa.tipo === "MORADOR" ? <Veiculos pessoa={pessoa} editar={editar && pessoa.ativo} atualizar={atualizar}/> : editar && pessoa.ativo &&
       <section><h3>Nova chegada</h3><form onSubmit={abrir} className="config-form">
         <label>Unidade responsável<select name="unidadeResponsavelId" className="input" required defaultValue="">

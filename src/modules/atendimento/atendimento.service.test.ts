@@ -11,7 +11,7 @@ const tx = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: { $transaction: (fn: (client: typeof tx) => unknown) => fn(tx) } }));
 
-const operador = { usuarioId: "operador", email: "porteiro@example.invalid", papel: "porteiro",
+const operador = { usuarioId: "operador", nome: "Porteiro", email: "porteiro@example.invalid", papel: "porteiro",
   permissoes: ["registrar_confirmacao_morador", "liberar_manualmente_em_ponto", "liberar_manualmente_em_ponto:portao"] };
 const entrada = { atendimentoId: "visita", motivo: "Atendimento na portaria" };
 const agora = new Date("2025-08-01T14:00:00Z");

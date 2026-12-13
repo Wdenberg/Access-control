@@ -48,7 +48,9 @@ try {
   try {
     const migracao = executar("node_modules/prisma/build/index.js", "migrate", "deploy",
       "--schema", "src/prisma/schema.prisma");
-    process.exitCode = migracao || executar("node_modules/@playwright/test/cli.js", "test", ...process.argv.slice(2));
+    const args = process.argv.slice(2);
+    if (!args.includes("z05.spec.ts")) args.unshift("z04.spec.ts");
+    process.exitCode = migracao || executar("node_modules/@playwright/test/cli.js", "test", ...args);
   } finally {
     try {
       await banco.$executeRawUnsafe(`DROP SCHEMA "${schema}" CASCADE`);

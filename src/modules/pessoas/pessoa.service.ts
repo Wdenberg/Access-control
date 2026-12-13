@@ -5,7 +5,7 @@ import { requirePermission, type AuthUser } from "@/lib/auth/middleware";
 import { type buscaPessoaSchema, editarPessoaSchema, mascararCpf, pessoaSchema } from "./pessoa.schema";
 
 const projecao = {
-  id: true, tipo: true, nome: true, cpfMascarado: true, email: true, telefone: true, fotoUrl: true, ativo: true,
+  id: true, tipo: true, nome: true, cpfMascarado: true, email: true, telefone: true, ativo: true,
   unidade: { select: { id: true, bloco: true, apartamento: true } },
   credenciais: { where: { ativa: true }, select: { id: true, tipo: true, ativa: true } },
   veiculos: {

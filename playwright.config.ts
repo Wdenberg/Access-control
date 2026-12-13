@@ -4,7 +4,7 @@ const baseURL = "http://127.0.0.1:13004";
 
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: "z04.spec.ts",
+  testMatch: ["z04.spec.ts", "z05.spec.ts"],
   workers: 1,
   timeout: 90_000,
   expect: { timeout: 20_000 },
@@ -18,6 +18,8 @@ export default defineConfig({
       TRUST_PROXY_IP: "false",
       CORS_ORIGINS: "",
       NEXT_TELEMETRY_DISABLED: "1",
+      CONTROL_ID_DEVICES: "",
+      FACIAL_SIMULATION: "true",
     },
     url: baseURL + "/api/v1/health/ready",
     reuseExistingServer: false,

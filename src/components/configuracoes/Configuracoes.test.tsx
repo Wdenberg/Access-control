@@ -8,10 +8,19 @@ vi.mock("./api", async (original) => ({
 }));
 
 const mockApi = vi.mocked(api);
-const sessao = { usuario: { id: "ator", email: "gestora@example.invalid", papel: "administrador" } };
+const sessao = { usuario: { id: "ator", nome: "Ana Silva", email: "gestora@example.invalid", papel: "administrador" } };
 
 beforeEach(() => { mockApi.mockReset(); });
 afterEach(cleanup);
+
+it("exibe o nome da pessoa logada ao lado de Sair e oculta o e-mail no cabeçalho", async () => {
+  mockApi.mockResolvedValue({ ...sessao, permissoes: ["acessar_painel_e_historico"] });
+  render(<Configuracoes fuso="America/Sao_Paulo" />);
+  const cabecalho = screen.getByRole("banner");
+  expect(await within(cabecalho).findByRole("button", { name: "Sair" })).toBeVisible();
+  expect(cabecalho).toHaveTextContent(sessao.usuario.nome);
+  expect(cabecalho).not.toHaveTextContent(sessao.usuario.email);
+});
 
 it("oferece login quando a sessão expirou", async () => {
   mockApi.mockRejectedValue(new ErroApi(401, "Sessão expirada"));

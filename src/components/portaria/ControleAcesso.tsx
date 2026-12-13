@@ -5,6 +5,7 @@ import { api } from "@/components/configuracoes/api";
 import type { listarAtendimentos } from "@/modules/atendimento/atendimento.service";
 import { nomeUnidade, Painel, type Ponto, tipos, useOperacao } from "./comum";
 import { Confirmar, Liberar } from "./Decisao";
+import { EventosFaciais } from "./EventosFaciais";
 
 type Pagina = Extract<Awaited<ReturnType<typeof listarAtendimentos>>, { atendimentos: unknown[] }>;
 export type Atendimento = Pagina["atendimentos"][number];
@@ -37,7 +38,10 @@ function consultar(fila: boolean, cursor?: string) {
 
 export function ControleAcesso({ fuso }: { fuso: string }) {
   return <Painel titulo="Controle de Acesso">
-    {permissoes => <Atendimentos permissoes={permissoes} fuso={fuso} />}
+    {permissoes => <>
+      <EventosFaciais permissoes={permissoes} fuso={fuso} />
+      <Atendimentos permissoes={permissoes} fuso={fuso} />
+    </>}
   </Painel>;
 }
 
@@ -121,7 +125,7 @@ function Atendimentos({ permissoes, fuso }: { permissoes: string[]; fuso: string
       {historico?.atendimentos.length === 0 && <p>Nenhum atendimento registrado.</p>}
       {historico?.atendimentos.map(visita => {
         const intencao = visita.intencaoLiberacao;
-        const autorizada = visita.status === "AUTORIZADO" && !intencao;
+        const autorizada = visita.status === "AUTORIZADO" && !intencao && !visita.entradaEm && !visita.finalizadoEm;
         const expirada = autorizada && !!visita.validadeFim && Date.parse(visita.validadeFim) <= agora;
         const elegiveis = pontos.filter(p => p.liberacaoPermitida && visita.pontosElegiveis.includes(p.id));
         const pontoLiberado = pontos.find(p => p.id === intencao?.pontoId);
@@ -134,6 +138,8 @@ function Atendimentos({ permissoes, fuso }: { permissoes: string[]; fuso: string
             {" · "}{visita.canalConfirmacao} · {horario.format(new Date(visita.confirmadoEm))}
             {visita.operadorConfirmacao && " · Registro de " + visita.operadorConfirmacao.nome}</p>}
           {visita.validadeFim && <p>Validade até {horario.format(new Date(visita.validadeFim))}</p>}
+          {!intencao && visita.entradaEm && <p>Entrada facial autorizada em {horario.format(new Date(visita.entradaEm))}</p>}
+          {visita.entradaEm && visita.finalizadoEm && <p>Saída autorizada em {horario.format(new Date(visita.finalizadoEm))}</p>}
           {visita.liberacoesNegadas.map((negativa, indice) => <p key={indice}>
             Liberação recusada em {horario.format(new Date(negativa.criadoEm))} · {negativa.razao}
           </p>)}

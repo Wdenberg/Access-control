@@ -67,7 +67,7 @@ function Lista({permissoes}: {permissoes: string[]}) {
         if (!pessoa) novoCadastro.current?.focus();
       }}
       salvar={p => {setPessoa(p);setForm(false);void executar(async () => {await listar(filtro);op.setAviso("Cadastro salvo.");});}}/>
-      : pessoa && <Ficha key={pessoa.id} pessoa={pessoa} editar={editar} pontos={pontos} unidades={ativas} abrirEdicao={() => setForm(true)}
+      : pessoa && <Ficha key={pessoa.id} pessoa={pessoa} admin={admin} editar={editar} pontos={pontos} unidades={ativas} abrirEdicao={() => setForm(true)}
           atualizar={atualizada => {
             setPessoa(atual => atual?.id === atualizada.id ? atualizada : atual);
             setPagina(atual => ({...atual, pessoas: atual.pessoas.map(p => p.id === atualizada.id ? atualizada : p)}));

@@ -12,7 +12,7 @@ type Acao = {
 };
 
 // O campo datetime-local expressa a hora da portaria mesmo em uma estação com outro fuso.
-function validadeUtc(valor: string, fuso: string) {
+export function instanteUtc(valor: string, fuso: string) {
   const formato = new Intl.DateTimeFormat("sv-SE", {
     timeZone: fuso, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
   });
@@ -20,8 +20,14 @@ function validadeUtc(valor: string, fuso: string) {
   const base = Date.parse(valor + "Z");
   let instante = base;
   for (let i = 0; i < 2; i++) instante += base - Date.parse(local(instante) + "Z");
-  if (local(instante) !== valor || instante <= Date.now()) throw new Error("Informe uma validade futura no fuso da portaria.");
+  if (local(instante) !== valor) throw new Error("Horário inválido no fuso da portaria.");
   return new Date(instante).toISOString();
+}
+
+function validadeUtc(valor: string, fuso: string) {
+  const fim = instanteUtc(valor, fuso);
+  if (Date.parse(fim) <= Date.now()) throw new Error("Informe uma validade futura no fuso da portaria.");
+  return fim;
 }
 
 export function Confirmar({ visita, pontos, unidadeId, fuso, cancelar, concluir }: Acao & { unidadeId: string; fuso: string }) {

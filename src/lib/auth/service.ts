@@ -100,7 +100,7 @@ export async function getSessionFromToken(accessToken: string) {
       session.expiraEm <= new Date() || !session.usuario.ativo) return null;
 
   return {
-    usuarioId: session.usuarioId, email: session.usuario.email, papel: session.usuario.papel,
+    usuarioId: session.usuarioId, nome: session.usuario.nome, email: session.usuario.email, papel: session.usuario.papel,
     permissoes: session.usuario.permissoes.map((p) => p.permissao.codigo),
   };
 }
