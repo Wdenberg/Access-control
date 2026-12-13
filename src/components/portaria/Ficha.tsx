@@ -1,4 +1,6 @@
 import Link from "next/link";
+import Image from "next/image";
+import { fotoAtual, ReenviarFoto } from "./FotoMorador";
 import { Faciais } from "./Faciais";
 import type { FormEvent } from "react";
 import { api } from "@/components/configuracoes/api";
@@ -42,7 +44,8 @@ function Veiculos({ pessoa, editar, atualizar }: DadosFicha) {
     {op.erro && <p role="alert">{op.erro}</p>}<p role="status">{op.aviso}</p></section>;
 }
 
-export function Ficha({pessoa, admin, editar, unidades, pontos, abrirEdicao, atualizar}: DadosFicha & {
+export function Ficha({pessoa, admin, editar, unidades, pontos, abrirEdicao, atualizar, resultado, limparResultado}: DadosFicha & {
+  resultado?: string; limparResultado?: () => void;
   admin: boolean; unidades: Unidade[]; pontos: Ponto[]; abrirEdicao: () => void;
 }) {
   const op = useOperacao();
@@ -57,11 +60,16 @@ export function Ficha({pessoa, admin, editar, unidades, pontos, abrirEdicao, atu
   }
   return <section className="config-card portaria-ficha">
     <TituloFoco>{pessoa.nome}</TituloFoco><p>{tipos[pessoa.tipo]} · {pessoa.ativo ? "Ativo" : "Inativo"}</p>
+    {resultado && <p role="status">{resultado}</p>}
+    {pessoa.tipo === "MORADOR" && pessoa.fotoVersao && (editar || admin) &&
+      <Image src={fotoAtual(pessoa)} alt="Foto do morador" width={144} height={180} unoptimized className="foto-ficha"/>}
     <dl>{pessoa.unidade && <><dt>Unidade</dt><dd>{nomeUnidade(pessoa.unidade)}</dd></>}
       {pessoa.cpfMascarado && <><dt>CPF</dt><dd>{pessoa.cpfMascarado}</dd></>}
       {pessoa.email && <><dt>E-mail</dt><dd>{pessoa.email}</dd></>}
       {pessoa.telefone && <><dt>Telefone</dt><dd>{pessoa.telefone}</dd></>}</dl>
     {editar && <button className="btn btn-secondary" onClick={abrirEdicao}>Editar pessoa</button>}
+    {admin && editar && pessoa.tipo === "MORADOR" && pessoa.fotoVersao && pessoa.ativo &&
+      <ReenviarFoto pessoa={pessoa} aoEnviar={limparResultado}/>}
     {admin && <Faciais pessoa={pessoa}/>}
     {pessoa.tipo === "MORADOR" ? <Veiculos pessoa={pessoa} editar={editar && pessoa.ativo} atualizar={atualizar}/> : editar && pessoa.ativo &&
       <section><h3>Nova chegada</h3><form onSubmit={abrir} className="config-form">

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { usuarioSchema, type UsuarioDTO } from "@/modules/identidade/auth.schema";
 import { alterarContaSchema, gestao, novaContaSchema, papeis } from "@/modules/identidade/contas.schema";
 import { api } from "./api";
+import { formatarNomeProprio } from "@/lib/formatarNomeProprio";
 
 type Pagina = {
   usuarios: UsuarioDTO[];
@@ -110,7 +111,9 @@ export function Contas({ permissoes, papel, usuarioId }: {
         : <p role="status">Carregando contas…</p>)}
       {edicao && <form key={conta?.id ?? "nova"} onSubmit={salvar} className="space-y-3">
         <h3 className="font-semibold">{conta ? "Editar conta" : "Criar conta"}</h3>
-        <label className="label">Nome<input className="input" name="nome" required maxLength={160} defaultValue={conta?.nome} /></label>
+        <label className="label">Nome<input className="input" name="nome" required maxLength={160}
+          defaultValue={formatarNomeProprio(conta?.nome ?? "")}
+          onBlur={e => { e.currentTarget.value = formatarNomeProprio(e.currentTarget.value); }} /></label>
         <label className="label">E-mail<input className="input" name="email" type="email" required maxLength={254} defaultValue={conta?.email} /></label>
         <label className="label">{conta ? "Nova senha (opcional)" : "Senha inicial"}
           <input className="input" type="password" autoComplete="new-password" name="senha" minLength={12} maxLength={128} required={!conta} />

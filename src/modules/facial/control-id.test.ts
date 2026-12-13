@@ -51,6 +51,23 @@ describe("T09/T11 — contrato do callback Pro", () => {
     expect(identificar).not.toHaveBeenCalled();
   });
 
+  it("aceita a espera por autorização somente no leitor configurado, com horário local e ID positivo", async () => {
+    const local = { event: "8", time: String(agora - 10800), user_id: "3" };
+    expect((await identificarMax({ event: "8" })).status).toBe(422);
+    vi.stubEnv("CONTROL_ID_DEVICES", JSON.stringify({ max: { ...max, eventoIdentificado: "8", fusoMinutos: -180 } }));
+    for (const campos of [{ event: "7" }, { user_id: "0" }, { time: String(agora - 10831) }]) {
+      expect((await identificarMax({ ...local, ...campos })).status).toBe(422);
+    }
+    expect(identificar).not.toHaveBeenCalled();
+    const r = await identificarMax(local);
+    expect((await r.json()).result.event).toBe(7);
+    expect(identificar).toHaveBeenCalledWith(expect.objectContaining({
+      userId: "3", horarioOrigem: new Date(agora * 1000), simulado: false,
+    }));
+    identificar.mockResolvedValueOnce({ acesso: { resultado: "AUTORIZADO" }, repetido: true });
+    expect((await (await identificarMax(local)).json()).result.actions).toEqual([]);
+  });
+
   it("recusa MIME inválido, tamanho excessivo, uuid vazio, ID fora de faixa e evento incompatível", async () => {
     expect((await identificarMax({}, "texto")).status).toBe(415);
     expect((await identificarMax({}, "x".repeat(8193))).status).toBe(413);
@@ -60,10 +77,17 @@ describe("T09/T11 — contrato do callback Pro", () => {
     expect(identificar).not.toHaveBeenCalled();
   });
 
-  it("trata evento desconhecido como ID 0 mesmo que o payload traga um usuário", async () => {
+  it("usa o ID 0 apenas internamente e devolve rosto não identificado sem cartão ou ação", async () => {
     identificar.mockResolvedValueOnce({ acesso: { resultado: "NAO_CADASTRADO" }, repetido: false });
-    expect((await (await identificarMax({ event: "3" })).json()).result).toEqual({ event: 6, actions: [] });
+    expect((await (await identificarMax({ event: "3" })).json()).result).toEqual({
+      event: 3, portal_id: 1, message: "Rosto não identificado", actions: [],
+    });
     expect(identificar).toHaveBeenCalledWith(expect.objectContaining({ userId: "0" }));
+  });
+
+  it("preserva a negativa de um rosto identificado sem permissão", async () => {
+    identificar.mockResolvedValueOnce({ acesso: { resultado: "NEGADO" }, repetido: false });
+    expect((await (await identificarMax()).json()).result).toEqual({ event: 6, actions: [] });
   });
 
   it("falha de configuração ou chave compartilhada bloqueia callback e simulação", async () => {

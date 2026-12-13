@@ -763,6 +763,12 @@ main.container { padding-top: 5rem; }
 .config-form { display: grid; gap: 0.75rem; margin-top: 1rem; max-width: 34rem; }
 .config-form label { display: block; }
 .config-form .input { margin-top: 0.25rem; }
+.foto-campos, .foto-morador { min-width: 0; display: grid; gap: .75rem; }
+.foto-morador { padding: 1rem; border: 1px solid currentColor; border-radius: .75rem; }
+.foto-morador legend { padding: 0 .5rem; font-weight: 600; }
+.foto-morador video, .foto-morador img, .foto-ficha { max-width: 100%; max-height: 22rem; height: auto; object-fit: contain; border-radius: .75rem; }
+.foto-morador video, .foto-morador img { justify-self: center; }
+.foto-morador input[type="file"] { height: auto; max-width: 100%; }
 .config-page [role="alert"] { color: var(--color-error); padding: 0.75rem; background: var(--color-error-bg); }
 .config-page [role="status"]:not(:empty) { padding-block: 0.5rem; }
 .config-page :focus-visible { outline: 2px solid var(--color-text-primary); outline-offset: 2px; }

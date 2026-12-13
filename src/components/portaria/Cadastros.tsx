@@ -20,6 +20,7 @@ function Lista({permissoes}: {permissoes: string[]}) {
   const [pagina, setPagina] = useState<ListaPessoas>({pessoas: []});
   const [pessoa, setPessoa] = useState<Pessoa>();
   const [form, setForm] = useState(false);
+  const [resultado, setResultado] = useState("");
   const novoCadastro = useRef<HTMLButtonElement>(null);
   const op = useOperacao();
   const executar = op.executar;
@@ -38,7 +39,7 @@ function Lista({permissoes}: {permissoes: string[]}) {
     const f = new FormData(e.currentTarget);
     const criterios: Record<string,string> = {};
     for (const [k,v] of f.entries()) if (String(v).trim()) criterios[k] = String(v).trim();
-    void executar(async () => {await listar(criterios); setFiltro(criterios); setPessoa(undefined); setForm(false);});
+    void executar(async () => {await listar(criterios); setFiltro(criterios); setPessoa(undefined); setForm(false); setResultado("");});
   }
   const ativas = unidades.filter(u => u.ativa);
   return <>
@@ -57,17 +58,18 @@ function Lista({permissoes}: {permissoes: string[]}) {
       {op.erro && <p role="alert">{op.erro}</p>}<p role="status">{op.ocupado ? "Consultando cadastros…" : op.aviso}</p>
       {pagina.pessoas.map(p => <article className="config-header" key={p.id}>
         <div><strong>{p.nome}</strong><p>{tipos[p.tipo]}{p.cpfMascarado && " · " + p.cpfMascarado}{!p.ativo && " · Inativo"}</p></div>
-        <button className="btn btn-secondary" aria-label={"Abrir ficha de " + p.nome} onClick={() => {setPessoa(p);setForm(false);}}>Abrir ficha</button>
+        <button className="btn btn-secondary" aria-label={"Abrir ficha de " + p.nome} onClick={() => {setResultado("");setPessoa(p);setForm(false);}}>Abrir ficha</button>
       </article>)}
       {!pagina.pessoas.length && !op.ocupado && !op.erro && <p>Nenhuma pessoa encontrada.</p>}
       {pagina.nextCursor && <button className="btn btn-secondary" onClick={() => void executar(() => listar(filtro,pagina.nextCursor))} disabled={op.ocupado}>Carregar mais pessoas</button>}
     </section>
-    {form ? <PessoaForm key={pessoa?.id ?? "nova"} pessoa={pessoa} unidades={ativas} cancelar={() => {
+    {form ? <PessoaForm admin={admin} key={pessoa?.id ?? "nova"} pessoa={pessoa} unidades={ativas} cancelar={() => {
         setForm(false);
         if (!pessoa) novoCadastro.current?.focus();
       }}
-      salvar={p => {setPessoa(p);setForm(false);void executar(async () => {await listar(filtro);op.setAviso("Cadastro salvo.");});}}/>
-      : pessoa && <Ficha key={pessoa.id} pessoa={pessoa} admin={admin} editar={editar} pontos={pontos} unidades={ativas} abrirEdicao={() => setForm(true)}
+      salvar={(p, aviso) => {setPessoa(p);setResultado(aviso);setForm(false);void executar(() => listar(filtro));}}/>
+      : pessoa && <Ficha key={pessoa.id} pessoa={pessoa} admin={admin} editar={editar} pontos={pontos} unidades={ativas}
+          resultado={resultado} limparResultado={() => setResultado("")} abrirEdicao={() => {setResultado("");setForm(true);}}
           atualizar={atualizada => {
             setPessoa(atual => atual?.id === atualizada.id ? atualizada : atual);
             setPagina(atual => ({...atual, pessoas: atual.pessoas.map(p => p.id === atualizada.id ? atualizada : p)}));

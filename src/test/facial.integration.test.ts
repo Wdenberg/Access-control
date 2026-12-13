@@ -1,5 +1,11 @@
 // @vitest-environment node
 import { execFileSync } from "node:child_process";
+import { createServer } from "node:http";
+import sharp from "sharp";
+import { POST as criarMorador } from "@/app/api/v1/pessoas/route";
+import { PATCH as editarMorador } from "@/app/api/v1/pessoas/[id]/route";
+import { GET as obterFoto } from "@/app/api/v1/pessoas/[id]/foto/route";
+import { GET as destinos, POST as enviarFoto } from "@/app/api/v1/faciais/fotos/route";
 import { mkdirSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -20,6 +26,7 @@ import { POST as confirmar } from "@/app/api/v1/atendimentos/[id]/confirmacao/ro
 import { POST as liberar } from "@/app/api/v1/access-points/[id]/release/route";
 import { POST as identificar } from "@/app/api/control-id/[id]/new_user_identified.fcgi/route";
 import { POST as monitor } from "@/app/api/control-id/[id]/evidencias/route";
+import { POST as bancada } from "@/app/api/control-id/[id]/bancada/route";
 import { POST as conexao } from "@/app/api/control-id/[id]/device_is_alive.fcgi/route";
 import { POST as sessao } from "@/app/api/control-id/[id]/session_is_valid.fcgi/route";
 import { registrarEvidencia } from "@/modules/facial/facial.service";
@@ -148,6 +155,71 @@ describe.skipIf(!executar)("Z05 — iDFace Max e SecBox simulados, PostgreSQL e 
     } finally {
       redis.disconnect();
       await prisma.$disconnect();
+    }
+  });
+
+  it("salva foto privada, recusa destino divergente e permite repetir o envio sem duplicar usuários", async () => {
+    const caminho = "faciais/fotos";
+    let registration = "";
+    let criados = 0;
+    let fotos = 0;
+    const server = createServer(async (request, response) => {
+      const url = new URL(request.url!, origem);
+      const partes = [];
+      for await (const parte of request) partes.push(parte);
+      const body = Buffer.concat(partes);
+      const enviar = (valor: object) => response.end(JSON.stringify(valor));
+      switch (url.pathname) {
+        case "/login.fcgi": return enviar({ session: "teste" });
+        case "/system_information.fcgi": return enviar({ device_id: "42", serial: "ABC" });
+        case "/load_objects.fcgi": return enviar({ users: registration ? [{ id: 30, registration }] : [] });
+        case "/create_objects.fcgi":
+          criados++;
+          registration = JSON.parse(body.toString()).values[0].registration;
+          return enviar({ ids: [30] });
+        case "/user_set_image.fcgi":
+          fotos++;
+          return enviar({ user_id: 30, success: fotos > 1 && body[0] === 255 && body[1] === 216 &&
+            request.headers["content-type"] === "application/octet-stream" && url.searchParams.get("match") === "1" });
+        default: return enviar({});
+      }
+    });
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    const porta = (server.address() as {port: number}).port;
+    const alvo = { deviceId: "42", serial: "ABC", url: "http://127.0.0.1:" + porta };
+    const dispositivoId = "max-foto";
+    const definir = (serial: string) => vi.stubEnv("CONTROL_ID_PHOTO_TARGETS", JSON.stringify({ [dispositivoId]: { ...alvo, serial } }));
+    let versao = "";
+    try {
+      await prisma.ponto.create({ data: { codigo: "foto", nome: "Foto", tipo: "ENTRADA_PEDESTRE", porta,
+        enderecoIp: "127.0.0.1", dispositivos: { create: { id: dispositivoId, tipo: "IDFACE_MAX", modelo: "Max", numeroSerie: "ABC" } } } });
+      definir("XYZ");
+      expect((await (await destinos(req(caminho))).json()).terminais).toHaveLength(0);
+      definir("ABC");
+      const imagem = await sharp({ create: { width: 500, height: 600, channels: 3, background: "blue" } }).jpeg().toBuffer();
+      const dados = { nome: "Foto teste", tipo: "MORADOR", unidadeId: "apto" };
+      expect((await criarMorador(req("pessoas", { ...dados, foto: "invalida" }))).status).toBe(422);
+      const foto = "data:image/jpeg;base64," + imagem.toString("base64");
+      const { pessoa } = await (await criarMorador(req("pessoas", { ...dados, foto }))).json();
+      versao = pessoa.fotoVersao;
+      const pessoaId = pessoa.id;
+      const path = "pessoas/" + pessoaId;
+      expect((await obterFoto(req(path, undefined, porteiro), params(pessoaId))).status).toBe(403);
+      expect((await obterFoto(req(path), params(pessoaId))).headers.get("Content-Type")).toBe("image/jpeg");
+      const dadosEnvio = () => ({ pessoaId, dispositivoId, versao, login: "teste", password: "teste" });
+      expect((await enviarFoto(req(caminho, dadosEnvio(), porteiro))).status).toBe(403);
+      expect((await enviarFoto(req(caminho, dadosEnvio()))).status).toBe(502);
+      expect((await enviarFoto(req(caminho, dadosEnvio()))).status).toBe(200);
+      expect(criados).toBe(1);
+      expect((await (await destinos(req(caminho + "?pessoaId=" + pessoaId))).json()).terminais[0].userId).toBe("30");
+      const antigo = dadosEnvio();
+      const editada = await editarMorador(req(path, { foto, nome: dados.nome }, admin, "PATCH"), params(pessoaId));
+      versao = (await editada.json()).pessoa.fotoVersao;
+      expect((await enviarFoto(req(caminho, antigo))).status).toBe(409);
+      expect(await prisma.credencial.count({ where: { pessoaId } })).toBe(0);
+    } finally {
+      server.close();
+      if (versao) { unlinkSync(join(media, versao + ".jpg")); rmdirSync(media); }
     }
   });
 
@@ -295,7 +367,7 @@ describe.skipIf(!executar)("Z05 — iDFace Max e SecBox simulados, PostgreSQL e 
       body: new URLSearchParams({ ...evento, ...campos }),
     }), params(id));
     vi.stubEnv("CONTROL_ID_DEVICES", JSON.stringify({
-      [id]: { token, deviceId: "11", portalId: "1", identifierId: "123", secBoxId: "65793" },
+      [id]: { token, deviceId: "11", portalId: "1", identifierId: "123", secBoxId: "65793", secBoxFisicaId: "122641794705372814" },
     }));
     const credencial = await vincular("morador", userId, id);
     expect((await callback({}, admin)).status).toBe(401);
@@ -321,7 +393,8 @@ describe.skipIf(!executar)("Z05 — iDFace Max e SecBox simulados, PostgreSQL e 
     expect(await prisma.acesso.count({ where })).toBe(0);
     const primeira = await callback();
     expect(primeira.status).toBe(200);
-    expect((await primeira.json()).result).toMatchObject({ event: 7, actions: [{ action: "sec_box" }] });
+    expect((await primeira.json()).result).toMatchObject({ event: 7, user_image: false, user_name: "Morador",
+      message: "Acesso autorizado", actions: [{ action: "sec_box" }] });
     const repetida = await callback();
     expect(repetida.status).toBe(200);
     expect((await repetida.json()).result.actions ?? []).toHaveLength(0);
@@ -335,6 +408,31 @@ describe.skipIf(!executar)("Z05 — iDFace Max e SecBox simulados, PostgreSQL e 
     expect((await evidencia("PASSAGEM", crypto.randomUUID())).status).toBe(404);
     expect((await evidencia("TIMEOUT")).status).toBe(200);
     expect(await consultar(acesso.id)).toMatchObject({ simulado: false, comando: "INCERTO", passagemEm: null });
+    const aviso = (uuid: string, caixa = "122641794705372814", open = true) =>
+      bancada(new Request(origem + "/api/control-id/" + id + "/bancada", {
+        method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", "X-Control-ID-Event": "secbox" },
+        body: JSON.stringify({ device_id: 11, secbox: { id: "CAIXA", open },
+          event: { uuid, type: 1, name: "OPEN", time: Number(evento.time) } }).replace('"CAIXA"', caixa),
+      }), params(id));
+    expect((await aviso(crypto.randomUUID())).status).toBe(404);
+    expect((await aviso(evento.uuid, "122641794705372815")).status).toBe(403);
+    expect((await aviso(evento.uuid, "65793", false)).status).toBe(200);
+    expect(await consultar(acesso.id)).toMatchObject({ comando: "INCERTO", passagemEm: null });
+    const semUuid = (time: number, open = true) => bancada(new Request(origem + "/api/control-id/" + id + "/bancada", {
+      method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", "X-Control-ID-Event": "secbox" },
+      body: JSON.stringify({ device_id: 11, secbox: { id: 65793, open }, time }),
+    }), params(id));
+    const segundo = Math.floor(acesso.processadoEm!.getTime() / 1000);
+    expect((await semUuid(segundo - 60)).status).toBe(422);
+    expect((await semUuid(segundo, false)).status).toBe(200);
+    expect((await consultar(acesso.id)).releObservadoEm).toBeUndefined();
+    for (let i = 0; i < 2; i++) expect((await semUuid(segundo)).status).toBe(200);
+    expect(await prisma.auditoria.count({ where: { acao: "RELE_OBSERVADO", entidadeId: acesso.id } })).toBe(1);
+    expect(await consultar(acesso.id)).toMatchObject({ comando: "INCERTO", releObservadoEm: expect.any(String),
+      acionadoEm: null, passagemEm: null });
+    expect((await aviso(evento.uuid)).status).toBe(200);
+    expect((await consultar(acesso.id)).releObservadoEm).toBeUndefined();
+    expect(await consultar(acesso.id)).toMatchObject({ comando: "ACIONADO", passagemEm: null });
     expect((await evidencia("ACIONADO")).status).toBe(200);
     expect(await consultar(acesso.id)).toMatchObject({ comando: "ACIONADO", acionadoEm: expect.any(String), passagemEm: null });
     expect((await evidencia("PASSAGEM")).status).toBe(200);

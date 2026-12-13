@@ -67,14 +67,14 @@ test("T10 — chegada, confirmação, acesso facial, reconciliação e revogaç�
 
   await page.goto("/controle-acesso");
   const fluxo = page.getByRole("region", { name: "Acessos de pedestres" });
-  await expect(fluxo.getByText("Credencial revogada")).toBeVisible();
+  await expect(fluxo.getByText("NEGADO", { exact: true })).toHaveCount(2);
+  await expect(fluxo.getByText("Credencial revogada")).toHaveCount(0);
   const entrada = fluxo.getByRole("article").filter({ hasText: "AUTORIZADO" });
-  await expect(entrada.getByText(/Visitante.*456.789.*Bloco Z.*505/)).toBeVisible();
-  await expect(entrada.getByText("Acionamento incerto")).toBeVisible();
+  await expect(entrada.getByText("Visitante · Bloco Z · Ap. 505", { exact: true })).toBeVisible();
   await botao("Simular acionamento").click();
-  await expect(entrada.getByText(/Acionamento confirmado/)).toBeVisible();
+  await expect(botao("Simular acionamento")).toHaveCount(0);
   await botao("Simular passagem").click();
-  await expect(entrada.getByText(/Passagem registrada/)).toBeVisible();
+  await expect(botao("Simular passagem")).toHaveCount(0);
   await expect(page.getByText(/Entrada facial autorizada/)).toBeVisible();
   await expect(botao("Liberar entrada")).toHaveCount(0);
   for (const tema of ["light", "dark"]) {

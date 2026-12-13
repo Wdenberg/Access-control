@@ -111,6 +111,12 @@ export function historico(req: Request) {
         atendimento: { select: { destinoServico: true, unidadeResponsavel: unidade } },
         pessoa: { select: { tipo: true, nome: true, cpfMascarado: true, fotoUrl: true, unidade } } },
     });
+    const ids = registros.filter(a => !a.simulado && a.comando && !a.comando.acionadoEm).map(a => a.id);
+    const observacoes = ids.length ? await prisma.auditoria.findMany({
+      where: { entidade: "acessos", entidadeId: { in: ids }, acao: "RELE_OBSERVADO" },
+      select: { entidadeId: true, criadoEm: true }, orderBy: { criadoEm: "desc" },
+    }) : [];
+    const rele = new Map(observacoes.map(o => [o.entidadeId, o.criadoEm.toISOString()]));
     const items = registros.slice(0, take).map(a => {
       const p = a.pessoa;
       const dest = p?.tipo === "MORADOR" ? p.unidade : a.atendimento?.unidadeResponsavel;
@@ -121,6 +127,7 @@ export function historico(req: Request) {
         horarioOrigem: a.horarioOrigem.toISOString(), horarioRecebimento: a.horarioRecebimento.toISOString(),
         sentido: a.sentido, simulado: a.simulado, resultado: a.resultado, motivo: a.motivo,
         comando: incerto ? "INCERTO" : c?.estado ?? null, acionadoEm: c?.acionadoEm?.toISOString() ?? null,
+        releObservadoEm: rele.get(a.id),
         passagemEm: c?.passagemEm?.toISOString() ?? null, foto: podeVerFoto(u) && !!arquivoFoto(a.fotoUrl ?? p?.fotoUrl ?? null),
         nome: p?.nome ?? null, tipo: p?.tipo ?? null, cpfMascarado: p?.tipo === "MORADOR" ? null : p?.cpfMascarado ?? null,
         bloco: dest?.bloco ?? null, apartamento: dest?.apartamento ?? null,

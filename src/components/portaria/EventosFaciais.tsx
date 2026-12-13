@@ -1,13 +1,21 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { api } from "@/components/configuracoes/api";
+import { formatarNomeProprio } from "@/lib/formatarNomeProprio";
 import { filtros, type Evento } from "@/modules/facial/facial.schema";
 import { gestao, tipos, useOperacao } from "./comum";
 import { instanteUtc } from "./Decisao";
 
 type Pagina = { items: Evento[]; nextCursor?: string; simulacaoAtiva: boolean };
 type Ponto = { nome: string; id: string };
-const comandos = { PENDENTE: "Aguardando evidência", ACIONADO: "Acionamento confirmado", INCERTO: "Acionamento incerto" };
+
+function subtitulo(e: Evento) {
+  return [
+    e.tipo && tipos[e.tipo],
+    e.bloco && "Bloco " + e.bloco,
+    e.apartamento && "Ap. " + e.apartamento,
+  ].filter(Boolean).join(" · ");
+}
 
 function Foto({ evento }: { evento: Evento }) {
   const [falha, setFalha] = useState(false);
@@ -66,9 +74,20 @@ export function EventosFaciais({ fuso, permissoes }: { fuso: string; permissoes:
       };
       fonte.onopen = () => { if (ativo) setFalha(false); };
     }
+    function retomar() {
+      if (!anterior && document.visibilityState === "visible") setRevisao(v => v + 1);
+    }
     if (anterior) void atualizar();
-    else conectar();
-    return () => { ativo = false; fonte?.close(); window.clearTimeout(timer); };
+    else {
+      conectar();
+      document.addEventListener("visibilitychange", retomar);
+    }
+    return () => {
+      ativo = false;
+      fonte?.close();
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", retomar);
+    };
   }, [params, anterior, revisao]);
 
   function navegar(cursor?: string) {
@@ -120,31 +139,30 @@ export function EventosFaciais({ fuso, permissoes }: { fuso: string; permissoes:
     {falha ? <p role="alert">Sem atualização do servidor. Os registros podem estar desatualizados.</p> :
       <p role="status">{!pagina ? "Consultando acessos…" : !pagina.items.length ? "Nenhum acesso neste período." :
         anterior ? "Histórico · atualização pausada" : "Atualização a cada 5 segundos · " + fuso}</p>}
-    {pagina?.items.map(e => <article key={e.id} className="config-header">
-      <Foto evento={e}/>
-      <div className="flex-1 min-w-48">
-        <h3>{e.nome ?? "Pessoa não identificada"}</h3>
-        <p>{e.tipo && tipos[e.tipo]}{e.cpfMascarado && " · " + e.cpfMascarado}
-          {e.bloco && " · Bloco " + e.bloco + " · Ap. " + e.apartamento}{e.destinoServico && " · " + e.destinoServico}</p>
-        <p>{e.ponto} · {e.sentido === "SAIDA" ? "Saída" : e.sentido === "ENTRADA" ? "Entrada" : "Sentido desconhecido"}
-          {" · "}{e.origem === "FACIAL" ? "Facial" : "Manual"}{e.simulado && " · Simulação"}</p>
-        <p>Origem {hora(e.horarioOrigem)} · Recebido {hora(e.horarioRecebimento)}</p>
-      </div>
-      <div>
+    {pagina?.items.map(e => {
+      const nome = formatarNomeProprio(e.nome ?? "");
+      const vinculo = nome && subtitulo(e);
+      return <article key={e.id} className="config-header">
+        <Foto evento={e}/>
+        <div className="flex-1 min-w-48">
+          <h3>{nome || "Pessoa não identificada"}</h3>
+          {vinculo && <p>{vinculo}</p>}
+          <p>{e.ponto} · {e.sentido === "SAIDA" ? "Saída" : e.sentido === "ENTRADA" ? "Entrada" : "Sentido desconhecido"}
+            {" · "}{e.origem === "FACIAL" ? "Facial" : "Manual"}{e.simulado && " · Simulação"}</p>
+          <p><time dateTime={e.horarioOrigem}>{hora(e.horarioOrigem)}</time></p>
+        </div>
         <strong style={{ color: "var(--color-text-primary)" }}
           className={"badge " + (e.resultado === "AUTORIZADO" ? "badge-autorizado" : "badge-negado")}>
-          {e.resultado.replaceAll("_", " ")}</strong>
-        {e.motivo && <p>{e.motivo}</p>}
-        {e.comando && <p>{comandos[e.comando]}{e.acionadoEm && " · " + hora(e.acionadoEm)}</p>}
-        <p>{e.passagemEm ? "Passagem registrada · " + hora(e.passagemEm) : "Sem evidência de passagem"}</p>
-        {pagina.simulacaoAtiva && e.simulado && e.comando && permissoes.includes(gestao) && <>
+          {e.resultado === "NAO_CADASTRADO" ? "NÃO CADASTRADO" : e.resultado.replaceAll("_", " ")}</strong>
+        {pagina.simulacaoAtiva && e.simulado && e.comando && permissoes.includes(gestao) &&
+          (!e.acionadoEm || !e.passagemEm) && <footer className="flex basis-full flex-wrap gap-2">
           {!e.acionadoEm && <button className="btn btn-secondary" disabled={op.ocupado}
             onClick={() => confirmar(e, "ACIONADO")}>Simular acionamento</button>}
           {!e.passagemEm && <button className="btn btn-secondary" disabled={op.ocupado}
             onClick={() => confirmar(e, "PASSAGEM")}>Simular passagem</button>}
-        </>}
-      </div>
-    </article>)}
+        </footer>}
+      </article>;
+    })}
     {pagina?.nextCursor && <button className="btn btn-secondary" onClick={() => navegar(pagina.nextCursor)}>Acessos anteriores</button>}
   </section>;
 }

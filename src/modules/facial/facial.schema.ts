@@ -23,6 +23,7 @@ export const eventoDTO = z.object({
   horarioOrigem: horario, horarioRecebimento: horario, sentido: z.enum(["ENTRADA","SAIDA","DESCONHECIDO"]),
   simulado: z.boolean(), resultado: z.string(), motivo: texto, comando: z.enum(["PENDENTE","INCERTO","ACIONADO"]).nullable(),
   acionadoEm: horario.nullable(), passagemEm: horario.nullable(), foto: z.boolean(),
+  releObservadoEm: horario.optional(),
   nome: texto, tipo: z.enum(["MORADOR","VISITANTE","PRESTADOR"]).nullable(), cpfMascarado: texto,
   bloco: texto, apartamento: texto, destinoServico: texto,
 });

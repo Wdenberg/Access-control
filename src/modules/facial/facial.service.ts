@@ -107,7 +107,7 @@ type Identificacao = {
 type AcessoComComando = Prisma.AcessoGetPayload<{ include: { comando: true } }>;
 
 export async function identificarFacial(dado: Identificacao):
-  Promise<Erro | { acesso: AcessoComComando; repetido: boolean }> {
+  Promise<Erro | { acesso: AcessoComComando; repetido: boolean; primeiroNome?: string }> {
   const { dispositivoId, userId, eventoExterno, simulado, horarioOrigem, operadorId } = dado;
   const horarioRecebimento = new Date();
   return prisma.$transaction(async tx => {
@@ -127,12 +127,14 @@ export async function identificarFacial(dado: Identificacao):
       dispositivoId, simulado, tipo: "FACIAL", valor: userId,
     } } });
     let motivo: string | null = "Credencial desconhecida";
+    let primeiroNome: string | undefined;
     let atendimentoId: string | null = null;
     if (credencial) {
       await tx.$queryRaw`SELECT id FROM pessoas WHERE id = ${credencial.pessoaId} FOR UPDATE`;
       const pessoa = await tx.pessoa.findUniqueOrThrow({
-        where: { id: credencial.pessoaId }, select: { id: true, tipo: true, ativo: true, unidade: { select: { ativa: true } } },
+        where: { id: credencial.pessoaId }, select: { id: true, nome: true, tipo: true, ativo: true, unidade: { select: { ativa: true } } },
       });
+      primeiroNome = pessoa.nome.trim().split(/\s+/)[0];
       motivo = avaliarRegraFacial({
         pontoAtivo: ponto.ativo, tipoPonto: ponto.tipo, dispositivoAtivo: max.ativo,
         responsavel: max.responsavelAcionamento, credencialAtiva: credencial.ativa && !credencial.revogadaEm,
@@ -160,7 +162,7 @@ export async function identificarFacial(dado: Identificacao):
       usuarioId: operadorId, acao: "DECISAO_FACIAL", entidade: "acessos", entidadeId: acesso.id,
       depois: { dispositivoId, simulado, atendimentoId, credencialId: credencial?.id ?? null, resultado, motivo },
     } });
-    return { acesso, repetido: false };
+    return { acesso, repetido: false, primeiroNome: resultado === "AUTORIZADO" ? primeiroNome : undefined };
   });
 }
 

@@ -17,6 +17,7 @@ export async function GET(req: Request) {
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       let ativo = true;
+      const inicio = Date.now();
       let timer: ReturnType<typeof setTimeout>;
       encerrar = () => {
         ativo = false;
@@ -26,6 +27,13 @@ export async function GET(req: Request) {
       req.signal.addEventListener("abort", encerrar);
       async function publicar(primeira?: Response) {
         try {
+          // Em desenvolvimento a conexão aberta conserva a versão anterior do módulo.
+          // EventSource reconecta com Last-Event-ID após o fechamento.
+          if (process.env.NODE_ENV === "development" && Date.now() - inicio >= 60000) {
+            if (ativo) controller.close();
+            encerrar();
+            return;
+          }
           // Revalidar sessão, permissões e limite inclusive em conexões persistentes.
           const pagina = primeira ?? await historico(req);
           if (!pagina.ok) { if (ativo) controller.close(); encerrar(); return; }

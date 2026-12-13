@@ -109,6 +109,10 @@ components:
               cpfMascarado: { type: [string, "null"] }
               destinoServico: { type: [string, "null"] }
               foto: { type: boolean }
+              releObservadoEm:
+                type: string
+                format: date-time
+                description: Abertura do relé associada por horário, sem confirmação do UUID nem de passagem.
               resultado: { type: string }
               motivo: { type: [string, "null"] }
               comando: { enum: [PENDENTE, INCERTO, ACIONADO, null] }

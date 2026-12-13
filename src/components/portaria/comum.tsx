@@ -11,7 +11,7 @@ export type Ponto = { id: string; nome: string; liberacaoPermitida: boolean };
 export type Tipo = "MORADOR" | "VISITANTE" | "PRESTADOR";
 export const tipos = { MORADOR: "Morador", VISITANTE: "Visitante", PRESTADOR: "Prestador" };
 export type Veiculo = { id: string; placa: string; modelo: string | null; ativo: boolean; tags: {id: string; tag: string}[] };
-export type Pessoa = { id: string; nome: string; tipo: Tipo; ativo: boolean; unidade: Unidade | null;
+export type Pessoa = { id: string; nome: string; tipo: Tipo; ativo: boolean; unidade: Unidade | null; fotoVersao?: string | null;
   cpfMascarado: string | null; email: string | null; telefone: string | null; veiculos: Veiculo[] };
 export type ListaPessoas = { pessoas: Pessoa[]; nextCursor?: string };
 export const nomeUnidade = (u: Unidade) => "Bloco " + u.bloco + " · Ap. " + u.apartamento;

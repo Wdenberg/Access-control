@@ -1,8 +1,9 @@
 import { z } from "zod";
+import { formatarNomeProprio } from "@/lib/formatarNomeProprio";
 
 export const pessoaSchema = z.object({
   tipo: z.enum(["MORADOR", "VISITANTE", "PRESTADOR"]),
-  nome: z.string().trim().min(2, "Nome deve ter pelo menos 2 caracteres").max(100),
+  nome: z.string().transform(formatarNomeProprio).pipe(z.string().min(2, "Nome deve ter pelo menos 2 caracteres").max(100)),
   cpf: z.string().optional().refine(
     (val) => !val || /^\d{3}\.\d{3}\.\d{3}-\d{2}$/.test(val),
     "CPF deve estar no formato 000.000.000-00"
