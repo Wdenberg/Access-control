@@ -1,6 +1,6 @@
-﻿import { z } from "zod";
+import { z } from "zod";
 import { dispositivoSchema, pontoSchema, atualizarDispositivoSchema, atualizarPontoSchema } from "@/modules/dispositivos/dispositivo.schema";
-import type { FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 
 export type Ponto = {
   id: string; codigo: string; nome: string; tipo: z.infer<typeof pontoSchema>["tipo"]; ativo: boolean;
@@ -9,7 +9,7 @@ export type Ponto = {
 export type Dispositivo = {
   id: string; pontoId: string; tipo: z.infer<typeof dispositivoSchema>["tipo"]; modelo: string;
   ativo: boolean; firmware: string | null; numeroSerie: string | null; macAddress: string | null;
-  responsavelAcionamento: boolean; ultimaAtividadeSimulada: string | null; ultimaComunicacao: string | null;
+  faixa: string; responsavelAcionamento: boolean; ultimaAtividadeSimulada: string | null; ultimaComunicacao: string | null;
   estadoComunicacaoSimulada: "ONLINE" | "TIMEOUT" | null;
 };
 export type Alterar = (path: string, method: "POST" | "PATCH", dados: unknown) => Promise<boolean>;
@@ -52,6 +52,10 @@ export function FormPonto({ ponto, alterar, erro }: FormProps & { ponto?: Ponto 
 }
 
 export function FormDispositivo({ dispositivo: d, pontos, alterar, erro }: FormProps & { dispositivo?: Dispositivo; pontos: Ponto[] }) {
+  const tipoInicial = d?.tipo ?? dispositivoSchema.shape.tipo.options[0];
+  const [tipo, setTipo] = useState<string>(tipoInicial);
+  const usaFaixa = ["IDUHF", "IDUHF_LITE", "HIKVISION_LPR"].includes(tipo);
+
   async function salvar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
@@ -59,13 +63,14 @@ export function FormDispositivo({ dispositivo: d, pontos, alterar, erro }: FormP
     const vazio = d ? null : undefined;
     const schema = d ? atualizarDispositivoSchema : dispositivoSchema;
     const r = schema.safeParse({
+      ...(usaFaixa ? { faixa: f.get("faixa") } : {}),
       modelo: f.get("modelo"), pontoId: f.get("pontoId"), tipo: f.get("tipo"), ativo: f.has("ativo"),
       firmware: f.get("firmware") || vazio, numeroSerie: f.get("numeroSerie") || vazio,
       macAddress: f.get("macAddress") || vazio, responsavelAcionamento: f.has("responsavelAcionamento"),
     });
     if (!r.success) { erro(problemas(r.error)); return; }
     if (await alterar(d ? "/devices/" + d.id : "/devices", d ? "PATCH" : "POST", r.data)) {
-      if (!d) form.reset();
+      if (!d) { form.reset(); setTipo(tipoInicial); }
       form.closest("details")?.removeAttribute("open");
     }
   }
@@ -74,9 +79,10 @@ export function FormDispositivo({ dispositivo: d, pontos, alterar, erro }: FormP
       <label>Ponto de acesso<select className="input" name="pontoId" defaultValue={d?.pontoId} required>
         {pontos.filter(p => p.ativo || p.id === d?.pontoId).map(p => <option key={p.id} value={p.id}>{p.nome}</option>)}
       </select></label>
-      <label>Tipo de dispositivo<select className="input" name="tipo" defaultValue={d?.tipo}>
+      <label>Tipo de dispositivo<select className="input" name="tipo" value={tipo} onChange={e => setTipo(e.target.value)}>
         {dispositivoSchema.shape.tipo.options.map(t => <option key={t}>{t}</option>)}
       </select></label>
+      {usaFaixa && <label>Faixa (UHF e LPR)<input className="input" name="faixa" maxLength={64} defaultValue={d?.faixa ?? "1"} required /></label>}
       <label>Modelo<input className="input" name="modelo" defaultValue={d?.modelo} required /></label>
       <label>Firmware<input className="input" name="firmware" defaultValue={d?.firmware ?? ""} /></label>
       <label>Número de série<input className="input" name="numeroSerie" defaultValue={d?.numeroSerie ?? ""} /></label>

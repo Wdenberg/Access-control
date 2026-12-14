@@ -13,7 +13,7 @@ const camposPonto = {
   id: true, codigo: true, nome: true, tipo: true, enderecoIp: true, porta: true, ativo: true,
 } as const;
 const camposDispositivo = {
-  id: true, pontoId: true, tipo: true, modelo: true, firmware: true, numeroSerie: true,
+  id: true, pontoId: true, tipo: true, modelo: true, faixa: true, firmware: true, numeroSerie: true,
   macAddress: true, ativo: true, ultimaComunicacao: true, responsavelAcionamento: true,
   ultimaAtividadeSimulada: true, estadoComunicacaoSimulada: true,
 } as const;
@@ -141,6 +141,10 @@ export async function atualizarDispositivo(id: string, dados: unknown, usuario: 
     const atual = await obterDispositivo(tx, id);
     if (!atual) return { error: "Dispositivo não encontrado", status: 404 };
     const novo = { ...atual, ...parsed.data };
+    if (novo.tipo !== atual.tipo && (
+      await tx.acesso.findFirst({ where: { dispositivoId: id }, select: { id: true } }) ||
+      await tx.leituraVeicular.findFirst({ where: { dispositivoId: id }, select: { id: true } })
+    )) return { error: "Há leituras deste dispositivo. Cadastre o novo tipo separadamente.", status: 409 };
     if (novo.tipo === "HIKVISION_LPR" && novo.responsavelAcionamento) return lprEmObservacao;
     const ponto = await obterPonto(tx, novo.pontoId);
     if (!ponto) return { error: "Ponto não encontrado", status: 404 };

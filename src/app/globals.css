@@ -631,7 +631,7 @@ a:focus-visible {
 @media (width < 40rem) {
   .main-nav-links {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     padding-inline: 0;
   }
   .main-nav-links a {
@@ -642,7 +642,7 @@ a:focus-visible {
   }
 }
 
-/* Abaixo de lg os quatro menus passam para a segunda linha. */
+/* Abaixo de lg os menus passam para a segunda linha. */
 main.container { padding-top: 5rem; }
 @media (width < 64rem) {
   main.container { padding-top: 8rem; }

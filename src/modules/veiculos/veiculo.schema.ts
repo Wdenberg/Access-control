@@ -19,7 +19,7 @@ export type VeiculoInput = z.infer<typeof veiculoSchema>;
 
 export const tagSchema = z.object({
   veiculoId: z.string().min(1),
-  tag: z.string().trim().min(1),
+  tag: z.string().trim().min(1).max(128),
   ativa: z.boolean().default(true),
 });
 

@@ -58,6 +58,18 @@ it("agrupa os modelos por função, apresenta hora local e mostra o resultado do
     expect(within(grupo).getByText(/10:20:30/)).toBeVisible();
   }
   const facial = screen.getByRole("heading", { name: "Simulador IDFACE_MAX" }).closest("article")!;
+  const editor = within(facial);
+  fireEvent.click(editor.getByText("Editar dispositivo"));
+  expect(editor.queryByLabelText(/Faixa/)).toBeNull();
+  const seletor = editor.getByLabelText("Tipo de dispositivo");
+  for (const value of ["IDUHF", "IDUHF_LITE", "HIKVISION_LPR"]) {
+    fireEvent.change(seletor, { target: { value } });
+    expect(editor.getByLabelText(/Faixa/)).toBeRequired();
+  }
+  for (const value of ["IDFACE", "SECBOX", "OUTRO", "IDFACE_MAX"]) {
+    fireEvent.change(seletor, { target: { value } });
+    expect(editor.queryByLabelText(/Faixa/)).toBeNull();
+  }
   fireEvent.click(within(facial).getByText("Simular comunicação e evento"));
   fireEvent.change(within(facial).getByLabelText("Resposta do simulador"), { target: { value: "TIMEOUT" } });
   fireEvent.click(within(facial).getByRole("button", { name: "Testar comunicação" }));

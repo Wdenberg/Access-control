@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ZartDomus API
-  version: "0.5.0"
+  version: "0.6.0"
   description: API para controle de acesso local de condomínio
   contact:
     name: ZartDomus Team
@@ -41,6 +41,65 @@ components:
       in: cookie
       name: access_token
   schemas:
+    LeituraVeicular:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [eventoId, origemEm, tag]
+          properties:
+            eventoId: { type: string, pattern: '^[a-zA-Z0-9_.:-]{1,100}$' }
+            origemEm: { type: string, format: date-time }
+            tag: { type: string, minLength: 1, maxLength: 128 }
+        - type: object
+          additionalProperties: false
+          required: [eventoId, origemEm, placa]
+          properties:
+            eventoId: { type: string, pattern: '^[a-zA-Z0-9_.:-]{1,100}$' }
+            origemEm: { type: string, format: date-time }
+            placa: { type: [string, 'null'], maxLength: 32 }
+            fotoBase64: { type: string, contentEncoding: base64, contentMediaType: image/jpeg, maxLength: 1333336 }
+    EventoVeicular:
+      type: object
+      required: [id, dispositivoId, pontoId, ponto, faixa, sentido, simulado, origemEm, recebidoEm, tipo, placa, nome, bloco, apartamento, foto, resultado, parId, decisao, motivo, comandoId]
+      properties:
+        id: { type: string }
+        dispositivoId: { type: string }
+        pontoId: { type: string }
+        ponto: { type: string }
+        faixa: { type: string }
+        sentido: { enum: [ENTRADA, SAIDA] }
+        simulado: { type: boolean }
+        origemEm: { type: string, format: date-time }
+        recebidoEm: { type: string, format: date-time }
+        tipo: { enum: [TAG, PLACA] }
+        placa: { type: [string, 'null'] }
+        nome: { type: [string, 'null'] }
+        bloco: { type: [string, 'null'] }
+        apartamento: { type: [string, 'null'] }
+        foto: { type: boolean }
+        resultado: { enum: [OBSERVADO, NAO_CADASTRADO, FALHA_OCR, CORRELACIONADO, DIVERGENCIA] }
+        parId: { type: [string, 'null'] }
+        decisao: { enum: [AUTORIZADO, NEGADO, null] }
+        motivo: { type: [string, 'null'] }
+        comandoId: { type: [string, 'null'] }
+    SimulacaoVeicular:
+      type: object
+      required: [repetido, evento]
+      properties:
+        repetido: { type: boolean }
+        evento: { $ref: '#/components/schemas/EventoVeicular' }
+    ReciboVeicular:
+      type: object
+      required: [repetido, id]
+      properties:
+        repetido: { type: boolean }
+        id: { type: string }
+    HistoricoVeicular:
+      type: object
+      required: [eventos, nextCursor]
+      properties:
+        eventos: { type: array, items: { $ref: '#/components/schemas/EventoVeicular' } }
+        nextCursor: { type: [string, 'null'] }
     FacialId:
       type: object
       required: [id]
@@ -297,7 +356,7 @@ components:
       type: object
       required: [tag]
       properties:
-        tag: { type: string, minLength: 1 }
+        tag: { type: string, minLength: 1, maxLength: 128 }
         ativa: { type: boolean, default: true }
     TagDTO:
       type: object
@@ -517,6 +576,7 @@ components:
         numeroSerie: { type: [string, 'null'] }
         macAddress: { type: [string, 'null'] }
         ativo: { type: boolean }
+        faixa: { type: string, minLength: 1, maxLength: 64, default: '1' }
         responsavelAcionamento:
           type: boolean
           description: Apenas um equipamento ativo por ponto pode assumir o acionamento. A câmera LPR opera em observação.
@@ -534,7 +594,7 @@ components:
           required: [pontoId, tipo, modelo]
     DispositivoDTO:
       type: object
-      required: [id, pontoId, tipo, modelo, firmware, numeroSerie, macAddress, ativo, responsavelAcionamento, ultimaComunicacao, ultimaAtividadeSimulada, estadoComunicacaoSimulada]
+      required: [id, pontoId, tipo, modelo, firmware, numeroSerie, macAddress, ativo, faixa, responsavelAcionamento, ultimaComunicacao, ultimaAtividadeSimulada, estadoComunicacaoSimulada]
       properties:
         id: { type: string }
         pontoId: { type: string, minLength: 1 }
@@ -544,6 +604,7 @@ components:
         numeroSerie: { type: [string, 'null'] }
         macAddress: { type: [string, 'null'] }
         ativo: { type: boolean }
+        faixa: { type: string, minLength: 1, maxLength: 64, default: '1' }
         responsavelAcionamento: { type: boolean }
         ultimaComunicacao: { type: [string, 'null'], format: date-time }
         ultimaAtividadeSimulada:
@@ -716,6 +777,167 @@ components:
             $ref: '#/components/schemas/ErrorResponse'
 
 paths:
+  /devices/{id}/veicular-simulado:
+    post:
+      tags: [veiculos]
+      summary: Simular identificação UHF ou observação LPR com permissão de gestão
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeituraVeicular' }
+      responses:
+        '200':
+          description: Reenvio sem nova intenção
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SimulacaoVeicular' }
+        '201':
+          description: Leitura registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SimulacaoVeicular' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '415': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
+  /integracoes/veicular/{id}:
+    servers: [{ url: /api }]
+    post:
+      tags: [veiculos]
+      summary: Receber leitura normalizada de bancada sem devolver comando físico
+      security: [{ terminalAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LeituraVeicular' }
+      responses:
+        '200':
+          description: Reenvio sem nova intenção
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReciboVeicular' }
+        '201':
+          description: Leitura registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReciboVeicular' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '415': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
+  /veiculos/{id}/tags/{tagId}/revogar:
+    post:
+      tags: [veiculos]
+      summary: Revogar a tag ativa do veículo com permissão de cadastro
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: tagId, in: path, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/Csrf' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        '200':
+          description: Revogação auditada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, ativa]
+                properties:
+                  id: { type: string }
+                  ativa: { const: false }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
+  /vehicle-events:
+    get:
+      tags: [veiculos]
+      summary: Consultar leituras por horário de origem
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Take' }
+        - { name: pontoId, in: query, schema: { type: string } }
+        - { name: sentido, in: query, schema: { enum: [ENTRADA, SAIDA] } }
+        - { name: inicio, in: query, schema: { type: string, format: date-time } }
+        - { name: fim, in: query, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          description: Página de leituras veiculares
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HistoricoVeicular' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
+  /vehicle-events/stream:
+    get:
+      tags: [veiculos]
+      summary: Acompanhar página por SSE com retomada pela versão
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Take' }
+        - { name: pontoId, in: query, schema: { type: string } }
+        - { name: sentido, in: query, schema: { enum: [ENTRADA, SAIDA] } }
+        - { name: inicio, in: query, schema: { type: string, format: date-time } }
+        - { name: fim, in: query, schema: { type: string, format: date-time } }
+        - { name: Last-Event-ID, in: header, schema: { type: string } }
+      responses:
+        '200':
+          description: Página de leituras veiculares
+          content:
+            text/event-stream:
+              schema: { type: string, description: Eventos SSE com dados HistoricoVeicular }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
+  /vehicle-events/{id}/foto:
+    get:
+      tags: [veiculos]
+      summary: Consultar JPEG LPR com permissão de painel e de cadastro ou gestão
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: Foto privada
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/LimiteExcedido' }
+        '503': { $ref: '#/components/responses/LimitadorIndisponivel' }
   /faciais:
     get:
       tags: [facial]

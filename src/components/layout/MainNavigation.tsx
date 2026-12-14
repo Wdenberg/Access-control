@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import AddressBookIcon from "@hugeicons/core-free-icons/AddressBookIcon";
 import Building03Icon from "@hugeicons/core-free-icons/Building03Icon";
+import MonitorDotIcon from "@hugeicons/core-free-icons/MonitorDotIcon";
 import Car01Icon from "@hugeicons/core-free-icons/Car01Icon";
 import Moon02Icon from "@hugeicons/core-free-icons/Moon02Icon";
 import Settings01Icon from "@hugeicons/core-free-icons/Settings01Icon";
@@ -29,6 +30,12 @@ const menuItems = [
     description: "Foto, placa, dados, estados",
   },
   {
+    href: "/eventos",
+    label: "Monitoramento",
+    icon: MonitorDotIcon,
+    description: "Histórico de pedestres e veículos",
+  },
+  {
     href: "/cadastros",
     label: "Cadastros",
     icon: AddressBookIcon,
@@ -37,6 +44,7 @@ const menuItems = [
   {
     href: "/configuracoes",
     label: "Configurações",
+    compact: "Config.",
     icon: Settings01Icon,
     description: "Usuários, pontos, dispositivos",
   },
@@ -78,8 +86,8 @@ export function MainNavigation() {
                 <Icone icon={item.icon} />
                 {"compact" in item ? (
                   <>
-                    <span className="sm:hidden">{item.compact}</span>
-                    <span className="hidden sm:inline">{item.label}</span>
+                    <span className="xl:hidden">{item.compact}</span>
+                    <span className="hidden xl:inline">{item.label}</span>
                   </>
                 ) : <span>{item.label}</span>}
               </Link>

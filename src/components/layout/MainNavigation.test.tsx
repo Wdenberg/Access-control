@@ -16,7 +16,7 @@ it("mantém os nomes dos menus e alterna o ícone do tema sem duplicar anúncios
   render(<ThemeProvider><MainNavigation /></ThemeProvider>);
   const nav = within(screen.getByRole("navigation", { name: "Navegação principal" }));
   const menus = [
-    "ZartDomus - Início", "Controle de Acesso", "Controle de Acesso Veicular", "Cadastros", "Configurações",
+    "ZartDomus - Início", "Controle de Acesso", "Controle de Acesso Veicular", "Monitoramento", "Cadastros", "Configurações",
   ];
   expect(nav.getAllByRole("link")).toHaveLength(menus.length);
   for (const name of menus) {

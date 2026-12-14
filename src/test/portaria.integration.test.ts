@@ -257,7 +257,7 @@ describe.skipIf(!habilitado)("Z03 — fluxo HTTP com PostgreSQL e Redis isolados
     );
     expect((await alterarPessoa({ tipo: "VISITANTE" })).status).toBe(422);
     const edicao = await alterarPessoa({ nome: "Moradora temporária", cpf: "789.654.321-11" });
-    expect((await edicao.json()).pessoa).toMatchObject({ nome: "Moradora temporária", cpfMascarado: "***.654.321-**" });
+    expect((await edicao.json()).pessoa).toMatchObject({ nome: "Moradora Temporária", cpfMascarado: "***.654.321-**" });
     const desativada = await alterarPessoa({ ativo: false });
     expect(desativada.status).toBe(200);
     expect((await desativada.json()).pessoa).toMatchObject({ ativo: false, cpfMascarado: "***.654.321-**" });

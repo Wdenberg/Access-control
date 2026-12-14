@@ -15,7 +15,7 @@ A marca, o favicon e o atalho do celular usam `Building03Icon`. Os arquivos em `
 
 ## Início e recursos
 
-A Home em `/` e a página pública `/recursos` mantêm a marca e o seletor de tema no cabeçalho. Os quatro menus aparecem nas páginas operacionais. Na Home, o formulário fica à esquerda e a apresentação à direita. No celular, o formulário vem primeiro.
+A Home em `/` e a página pública `/recursos` mantêm a marca e o seletor de tema no cabeçalho. Os menus aparecem nas páginas operacionais. Na Home, o formulário fica à esquerda e a apresentação à direita. No celular, o formulário vem primeiro.
 
 Após o login, quem tem acesso ao painel segue para Controle de Acesso. As demais contas seguem para Configurações, que mantém suas verificações de permissão. Com sessão ativa, a Home apresenta o nome e o link para continuar. O botão de proposta abre o WhatsApp comercial em outra aba com mensagem editável. O envio fica a cargo da pessoa interessada.
 
@@ -23,6 +23,7 @@ Após o login, quem tem acesso ao painel segue para Controle de Acesso. As demai
 
 - **Controle de Acesso**. Fluxo facial, filtros de ponto e período, fila Aguardando morador.
 - **Controle de Acesso Veicular**. Foto, placa, dados do morador, sentido, horários e estados de desconhecido e divergência.
+- **Monitoramento**. Histórico em duas colunas com pedestres à esquerda e veículos à direita. O filtro por data usa o fuso da portaria nas duas listas. A paginação é independente. No celular, as listas ficam empilhadas.
 - **Cadastros**. Busca e três formulários condicionais reutilizando campos de pessoa e unidade.
 - **Configurações**. Usuários e permissões, pontos e seções Faciais, Antenas e Câmeras LPR.
 

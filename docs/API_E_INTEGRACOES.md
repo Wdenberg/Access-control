@@ -76,3 +76,28 @@ Confira [modo online](https://www.controlid.com.br/docs/access-api-pt/modos-de-o
 Interfaces de hardware são definidas com o contrato oficial e amostras sanitizadas do firmware real. Registre identidade de origem, tamanho máximo, timeout e estratégia de repetição. A API do equipamento deve permanecer na rede interna. Para testes de comunicação, limite alvos à rede operacional autorizada e bloqueie redirecionamentos inesperados.
 
 Fontes: [Control iD Access API](https://www.controlid.com.br/docs/access-api-pt/) [Control_ID_Documentacao] em docs/Control_ID_Documentacao, [Hikvision ISAPI Developer Guide](https://tpp.hikvision.com/download/), [Ficha Hikvision iDS-2CD7A46G0/P-IZHS(Y)](https://www.hikvision.com/content/dam/hikvision/pt-br/iDS-2CD7A46G0_P-IZHSY-C_Datasheet_20231122.pdf).
+
+## Z06 — leituras veiculares
+
+1. Em Cadastros, vincule placa e tag na ficha de um morador ativo. Preserve zeros iniciais. Para revogar, use o botão da ficha ou envie `{}` a `POST /api/v1/veiculos/{id}/tags/{tagId}/revogar` com sessão, CSRF e permissão de cadastro. A tag permanece reservada no histórico.
+2. Em Configurações, crie um ponto de entrada ou saída veicular. Vincule a antena iDUHF ou iDUHF Lite como responsável e a câmera Hikvision LPR como observadora. Informe a mesma faixa nos dois cadastros. O sentido deriva do ponto. Pontos mistos e de pedestres retornam 409. Para substituir o tipo de equipamento após leituras, faça novo cadastro.
+3. Em laboratório, use `VEHICLE_SIMULATION=true` e deixe `VEHICLE_DEVICES` vazio. Sem opção explícita a simulação é habilitada apenas fora de produção. Com gestão, em “Simular comunicação e evento”, envie a tag ou a placa por “Simular leitura veicular”. A placa vazia simula falha de OCR. O teste genérico de equipamento e o registro legado de observações continuam separados.
+4. Em Controle de Acesso Veicular, confira origem e recebimento no fuso da instalação. O painel consulta `GET /api/v1/vehicle-events` e `GET /api/v1/vehicle-events/stream` com sessão e permissão de painel. Há filtros por ponto, sentido e período de origem, paginação por cursor e retomada SSE por Last-Event-ID. A página é ordenada pelo recebimento. Cada leitura mantém sua própria linha e o ID da outra em `parId`.
+
+### Contrato normalizado de bancada
+
+O simulador humano usa `POST /api/v1/devices/{id}/veicular-simulado` com sessão de gestão, origem e CSRF. Retorna `evento` e `repetido`. O integrador de bancada usa `POST /api/integracoes/veicular/{id}`, sem sessão humana, com `Authorization: Bearer <segredo>`. Configure `VEHICLE_DEVICES` no servidor como objeto JSON que associa cada ID interno a um segredo exclusivo de 32 a 256 caracteres. Essa configuração desliga o simulador veicular. Limite de 120 solicitações autenticadas por dispositivo por minuto, com 503 em indisponibilidade do Redis. Use HTTPS e rede restrita.
+
+Exemplos fictícios de corpos independentes em JSON para a antena e a câmera, respectivamente.
+
+```json
+{"eventoId":"antena-001","origemEm":"2026-12-14T10:00:00-03:00","tag":"00012"}
+```
+
+```json
+{"eventoId":"camera-001","origemEm":"2026-12-14T10:00:01-03:00","placa":"ABC1D23"}
+```
+
+O limite do corpo é de 1.350.000 bytes. A câmera pode enviar `placa:null` e opcionalmente `fotoBase64` com JPEG puro em Base64. A resposta de bancada contém somente `id` e `repetido`. Uma nova leitura recebe 201 e o reenvio recebe 200. Reutilize o identificador original nas retransmissões, inclusive depois de reiniciar. O recibo não aciona relé nem comprova passagem.
+
+O integrador deve validar modelo, origem e portal antes de normalizar. Para Control iD, confira no [guia local](Control_iD_Documentacao/API/INTEGRACAO.md) os campos device_id, portal_id, uuid, time e uhf_tag dos modos Pro e Enterprise. Para a Hikvision, valide o evento ANPR, a associação do anexo, a faixa e o relógio com amostras da variante instalada. O endpoint recebe JSON normalizado. A tradução de FCGI e do transporte nativo da câmera depende da homologação T12. Não há deduplicação por hash de imagem ou fallback para firmware sem ID confiável.

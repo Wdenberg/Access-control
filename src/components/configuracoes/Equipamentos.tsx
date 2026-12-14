@@ -1,6 +1,7 @@
-﻿"use client";
+"use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { leituraSchema } from "@/modules/veicular/veicular.schema";
 import { api, mensagemErro } from "./api";
 import {
   FormDispositivo,
@@ -42,6 +43,21 @@ function Simulador({
   const [cenario, setCenario] = useState("ONLINE");
   const [externo, setExterno] = useState("");
   const base = "/devices/" + dispositivo.id;
+  const camera = dispositivo.tipo === "HIKVISION_LPR";
+  const veicular = camera || dispositivo.tipo === "IDUHF" || dispositivo.tipo === "IDUHF_LITE";
+  function ler(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const valor = new FormData(e.currentTarget).get("valor");
+    return concluir(async () => {
+      const leitura = leituraSchema.safeParse({
+        eventoId: crypto.randomUUID(), origemEm: new Date().toISOString(),
+        ...(camera ? { placa: valor || null } : { tag: valor }),
+      });
+      if (!leitura.success) throw new Error("Confira a leitura veicular.");
+      const r = await api<{ evento: { resultado: string } }>(base + "/veicular-simulado", "POST", leitura.data);
+      return "Leitura registrada · " + r.evento.resultado.replaceAll("_", " ");
+    });
+  }
   function testar() {
     return concluir(async () => {
       const { teste } = await api<{
@@ -105,6 +121,12 @@ function Simulador({
         </label>
         <button className="btn btn-outline">Registrar evento simulado</button>
       </form>
+      {veicular && <form className="config-form" onSubmit={ler}>
+        <label>{camera ? "Placa LPR (vazia para falha de OCR)" : "Tag UHF"}
+          <input className="input" name="valor" required={!camera} maxLength={camera ? 32 : 128} />
+        </label>
+        <button className="btn btn-outline">Simular leitura veicular</button>
+      </form>}
     </details>
   );
 }
@@ -243,6 +265,7 @@ export function Equipamentos({ fuso }: { fuso: string }) {
                         {ponto?.nome} · {d.tipo} ·{" "}
                         {d.ativo ? "Ativo" : "Inativo"}
                       </p>
+                      {["HIKVISION_LPR", "IDUHF", "IDUHF_LITE"].includes(d.tipo) && <p>Faixa {d.faixa}</p>}
                       {d.responsavelAcionamento && (
                         <p>Responsável pelo acionamento</p>
                       )}

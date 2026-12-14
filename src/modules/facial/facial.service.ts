@@ -172,7 +172,7 @@ export async function registrarEvidencia(dispositivoId: string, acessoId: string
   return prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM comandos_acesso WHERE "acessoId" = ${acessoId} FOR UPDATE`;
     const acesso = await tx.acesso.findFirst({
-      where: { id: acessoId, dispositivoId, simulado }, include: { comando: true },
+      where: { id: acessoId, tipo: "FACIAL", dispositivoId, simulado }, include: { comando: true },
     });
     if (!acesso?.comando) return { error: "Comando não encontrado neste terminal", status: 404 };
     const { comando } = acesso;

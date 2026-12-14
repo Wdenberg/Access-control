@@ -51,3 +51,13 @@ O acesso conserva os horários da origem e do recebimento e a decisão. A unicid
 Cada chegada vincula a unidade responsável ao atendimento. Para prestadores, `destinoServico` identifica separadamente o local do serviço, inclusive em área comum. A migração 0008 preserva o histórico anterior com o campo nulo. A consulta exibe “Destino não informado” para esses prestadores.
 
 O operador informa o canal, a decisão e, para aprovar, a validade futura e os pontos de entrada. O horário é apresentado no fuso da instalação. Uma nova chegada exige outra confirmação e cancela a autorização anterior ainda disponível. Na liberação, o bloqueio do atendimento serializa as tentativas. A primeira intenção consome a entrada. A evidência de passagem depende do equipamento.
+
+## Z06 — veículos e mídia
+
+A migration 0010 atribui faixa inicial `1` aos equipamentos existentes. Revise-a antes da bancada. Preserva as observações legadas sem convertê-las em autorizações. A tabela `leituras_veiculares` preserva ponto, faixa, sentido, modo, horários, placa e vínculos. Nome e unidade exibem o cadastro atual. O painel omite o valor da tag, CPF, segredo e bytes da foto.
+
+O PostgreSQL serializa leituras do ponto. O mesmo ID externo por dispositivo e modo reutiliza o registro. Uma tag ativa de veículo ativo vinculado à unidade ativa do morador ativo admite uma intenção somente pela antena responsável. Nova leitura da mesma tag em até cinco segundos de uma autorização na mesma faixa, ponto, modo e sentido é recusada sem nova intenção. A decisão, a intenção e a auditoria são transacionais. Revogar requer permissão de cadastro e impede novas autorizações. A câmera nunca cria intenção.
+
+Na janela inclusiva de cinco segundos entre horários de origem, uma única candidata conhecida do tipo oposto ainda disponível no mesmo ponto, modo, sentido e faixa forma par. Mesmo veículo produz CORRELACIONADO. Veículos distintos produzem DIVERGENCIA nas duas linhas, sem alterar a decisão da antena. Candidatas múltiplas ficam sem associação automática. Placa válida desconhecida, tag desconhecida e OCR ausente ou inválido têm mensagens distintas. A janela é provisória para testes.
+
+`GET /api/v1/vehicle-events/{id}/foto` exige acesso ao painel e permissão de cadastro ou gestão. O servidor limita o JPEG ao menor valor entre MAX_UPLOAD_SIZE e 1.000.000 bytes, decodifica até 16.777.216 pixels, remove metadados e regrava até 1920 × 1080. A tabela separada `fotos_veiculares` guarda o JPEG na transação da leitura. A resposta usa cache privado desabilitado. Inclua fotos e cópias do PostgreSQL na política de retenção e proteção antes de usar dados reais.

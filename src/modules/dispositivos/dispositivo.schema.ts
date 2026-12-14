@@ -14,6 +14,7 @@ export type PontoInput = z.infer<typeof pontoSchema>;
 export const dispositivoSchema = z.object({
   pontoId: z.string().trim().min(1),
   tipo: z.enum(["IDFACE_MAX", "IDFACE", "IDUHF_LITE", "IDUHF", "HIKVISION_LPR", "SECBOX", "OUTRO"]),
+  faixa: z.string().trim().min(1).max(64).optional(),
   modelo: z.string().trim().min(1),
   firmware: z.string().trim().nullish(),
   numeroSerie: z.string().trim().nullish(),

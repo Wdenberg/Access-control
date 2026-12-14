@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:e2e:z04": "node scripts/test-e2e-z04.mjs",
     "test:e2e:z05": "node scripts/test-e2e-z04.mjs z05.spec.ts",
+    "test:e2e:z06": "node scripts/test-e2e-z04.mjs z06.spec.ts",
     "test:watch": "vitest",
     "test:ui": "vitest --ui",
     "db:generate": "prisma generate --schema src/prisma/schema.prisma",

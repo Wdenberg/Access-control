@@ -153,3 +153,42 @@ O Chromium passou em 1/1 cenário com SSE e conferiu contraste mínimo de 4,5:1 
 O aceite da Z05 continua aberto. Em bancada isolada execute [o procedimento](Control_iD_Documentacao/HOMOLOGACAO/PROCEDIMENTO.md) e registre COM-01 a COM-08 e FAC-01 a FAC-05 na [matriz](Control_iD_Documentacao/matriz_homologacao.csv). Registre modelo, série, firmware, licença, portal, leitor e SecBox. Confira cadastro local com foto e consulta posterior, reconhecimento presencial, revogação, desconhecido, visitante antes e depois da confirmação, negativa sem comando e retransmissão sem dupla abertura. Observe separadamente o acionamento e a passagem.
 
 Valide autenticação e normalização no integrador de rede, IDs e códigos recebidos, precisão do relógio, MIME, latência, correlação do Monitor, acionamento manual específico do modelo, contingência e saída de emergência. Repita com interrupção real e retorno da LAN e do servidor. Registre versões e amostras sanitizadas. Os testes de software não acionaram equipamento físico nem aprovaram firmware, política autônoma ou retenção de biometria.
+
+## Z06 — fluxo veicular
+
+Em 14/12/2026, no Windows com Node.js 26.14.0 e pnpm 12.26.0, foram usados PostgreSQL 16 e Redis 7 exclusivos em loopback. Para repetir em base vazia, use os serviços de teste e o Chromium indicados na Z04. Execute as verificações em sequência.
+
+```powershell
+$env:TEST_DATABASE_URL = "postgresql://z06:z06_lab@127.0.0.1:15436/z06_test?schema=public"
+$env:TEST_REDIS_URL = "redis://127.0.0.1:16383/15"
+$env:DATABASE_URL = $env:TEST_DATABASE_URL
+$env:REDIS_URL = $env:TEST_REDIS_URL
+pnpm db:generate
+pnpm db:migrate:deploy
+pnpm lint
+pnpm typecheck
+pnpm test --no-file-parallelism --testTimeout=30000 --hookTimeout=90000
+pnpm test:e2e:z06 --timeout=180000
+pnpm build
+git diff --check
+```
+
+| Critério | Evidência de software |
+| --- | --- |
+| RF02, RF03 e RF05 | Cadastro por API, tag textual com zeros, placa antiga e Mercosul, revogação auditada via API e nova negativa. Histórico filtrado e paginado, foto privada e marcador sem imagem. |
+| T06 e T07 | Gestão, CSRF, autorização independente de foto, segredo por dispositivo, separação entre bancada e simulação e recusa com 503 ao simular a falha de Redis. |
+| T09 | Mesmo ID concorrente, retransmissão tardia, rajada com IDs diferentes, correlação nas duas ordens, limite de 5.000 e 5.001 ms, divergência recíproca e ambiguidade sem par. Placa desconhecida, tag desconhecida e OCR vazio permanecem distintos. |
+| T10 veicular | Chromium passou em 1/1 cenário em duas abas. Em Configurações, Enter enviou leituras simuladas. O painel recebeu a correlação por SSE, mostrou o vínculo do morador, a intenção única, a placa desconhecida, a falha de OCR e a ausência de foto. Filtrar por saída excluiu as leituras de entrada. |
+| T12 simulado | iDUHF, iDUHF Lite e Hikvision LPR por tipo cadastrado. Ponto e faixa adjacentes, repetição após reconexão, foto JPEG com acesso restrito e câmera sem intenção de abertura. |
+
+### Resultado em 14/12/2026
+
+As dez migrations aplicaram em base vazia. O OpenAPI 0.6.0 teve 465 referências internas resolvidas e seis operações da Z06 conferidas contra os métodos e arquivos das rotas. O Vitest passou em 169 testes de 24 arquivos, incluindo 16 unitários e 11 integrações veiculares. O Chromium passou em 38,2 s com preparação do ambiente. Lint, typecheck, build e git diff --check passaram. Permanecem os avisos de _config sem uso, integração ESLint com Next.js, API CJS do Vite e formato de módulo do Tailwind.
+
+A primeira execução mostrou que a consulta de pares excluía autorizações com motivo nulo quando a tag chegava antes da placa. O filtro passou a incluir esses acessos. O teste do navegador localiza o seletor de sentido pelo papel de combobox. A suíte foi repetida com margem para a latência do banco e com o teste da Z03 alinhado à capitalização já aplicada pelo schema de pessoas. O comparativo do Prisma indicou diferenças preexistentes de chaves estrangeiras e nomes de índices em observacoes_veiculares_simuladas. Nenhuma alteração corretiva foi aplicada à tabela legada.
+
+### T12 físico pendente
+
+Execute [o procedimento](Control_iD_Documentacao/HOMOLOGACAO/PROCEDIMENTO.md) para cada variante, firmware, licença, modo e faixa. Registre COM-01 a COM-08 e UHF-01 a UHF-04 na [matriz](Control_iD_Documentacao/matriz_homologacao.csv). Confirme formato e estabilidade do identificador de tag e evento, relógios, portal, leitura cruzada, presença, dois veículos seguidos, posição, distância e velocidade. Meça a janela de correlação e a repetição após reinício e interrupção da LAN. Confira revogação e evidências separadas de acionamento e passagem.
+
+Na Hikvision iDS-2CD7A46G0/P-IZHS, registre variante, firmware, transporte ANPR, corpo, anexo JPEG, faixa, IDs e respostas com e sem imagem. Teste placa antiga, Mercosul, OCR vazio, placa ausente do cadastro e divergência. Mantenha a câmera em observação. O [contrato de bancada](API_E_INTEGRACOES.md#contrato-normalizado-de-bancada) foi exercitado com dados fictícios. Permanecem pendentes a validação do transporte nativo, calibração e retenção de mídia. Nenhum equipamento ou firmware foi homologado.

@@ -199,6 +199,7 @@ model Veiculo {
   proprietario  Pessoa    @relation(fields: [proprietarioId], references: [id], onDelete: Cascade)
   unidade       Unidade?  @relation(fields: [unidadeId], references: [id], onDelete: SetNull)
   tags          TagVeiculo[]
+  leituras      LeituraVeicular[]
   acessos       Acesso[]
 
   @@index([proprietarioId])
@@ -214,6 +215,7 @@ model TagVeiculo {
   criadoEm    DateTime @default(now())
 
   veiculo     Veiculo  @relation(fields: [veiculoId], references: [id], onDelete: Cascade)
+  leituras    LeituraVeicular[]
 
   @@map("tags_veiculo")
 }
@@ -235,6 +237,7 @@ model Ponto {
   atualizadoEm  DateTime     @updatedAt
 
   observacoesSimuladas ObservacaoVeicular[]
+  leituras      LeituraVeicular[]
   eventosSimulados EventoSimulado[]
   dispositivos  Dispositivo[]
   credenciais   Credencial[]
@@ -265,12 +268,14 @@ model Dispositivo {
   ultimaAtividadeSimulada DateTime?
   estadoComunicacaoSimulada String?
   responsavelAcionamento Boolean @default(false)
+  faixa         String           @default("1")
   configuracao  Json?
   criadoEm      DateTime         @default(now())
   atualizadoEm  DateTime         @updatedAt
 
   ponto         Ponto            @relation(fields: [pontoId], references: [id], onDelete: Cascade)
   observacoesSimuladas ObservacaoVeicular[]
+  leituras      LeituraVeicular[]
   eventosSimulados EventoSimulado[]
   credenciais   Credencial[]
   acessos       Acesso[]
@@ -315,6 +320,7 @@ model Acesso {
 
   atendimento   Atendimento? @relation(fields: [atendimentoId], references: [id], onDelete: Restrict)
   comando       ComandoAcesso?
+  leitura       LeituraVeicular?
   ponto         Ponto        @relation(fields: [pontoId], references: [id], onDelete: Restrict)
   dispositivo   Dispositivo? @relation(fields: [dispositivoId], references: [id], onDelete: SetNull)
   pessoa        Pessoa?      @relation(fields: [pessoaId], references: [id], onDelete: SetNull)
@@ -482,4 +488,45 @@ model ObservacaoVeicular {
   @@unique([dispositivoId, eventoExterno])
   @@index([pontoId, faixa, horarioOrigem])
   @@map("observacoes_veiculares_simuladas")
+}
+
+model LeituraVeicular {
+  id             String       @id @default(uuid())
+  dispositivoId  String
+  simulado       Boolean
+  eventoId       String
+  pontoId        String
+  faixa          String
+  sentido        Sentido
+  origemEm       DateTime
+  recebidoEm     DateTime
+  tipo           AcessoTipo
+  placa          String?
+  veiculoId      String?
+  tagId          String?
+  acessoId       String?      @unique
+  resultado      String
+  parId          String?      @unique
+
+  dispositivo    Dispositivo     @relation(fields: [dispositivoId], references: [id], onDelete: Restrict)
+  ponto          Ponto           @relation(fields: [pontoId], references: [id], onDelete: Restrict)
+  veiculo        Veiculo?        @relation(fields: [veiculoId], references: [id], onDelete: Restrict)
+  tag            TagVeiculo?     @relation(fields: [tagId], references: [id], onDelete: Restrict)
+  acesso         Acesso?         @relation(fields: [acessoId], references: [id], onDelete: Restrict)
+  par            LeituraVeicular? @relation("Par", fields: [parId], references: [id], onDelete: Restrict)
+  associada      LeituraVeicular? @relation("Par")
+  foto           FotoVeicular?
+
+  @@unique([dispositivoId, simulado, eventoId])
+  @@index([pontoId, faixa, simulado, sentido, origemEm])
+  @@index([recebidoEm, id])
+  @@map("leituras_veiculares")
+}
+
+model FotoVeicular {
+  leituraId String @id
+  jpeg      Bytes
+  leitura   LeituraVeicular @relation(fields: [leituraId], references: [id], onDelete: Cascade)
+
+  @@map("fotos_veiculares")
 }

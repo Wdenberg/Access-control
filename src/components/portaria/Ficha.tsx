@@ -33,7 +33,19 @@ function Veiculos({ pessoa, editar, atualizar }: DadosFicha) {
   return <section><h3>Veículos e tags</h3>
     {!veiculos.length && <p>Nenhum veículo vinculado.</p>}
     {veiculos.map(v => <article key={v.id}><h4>{v.placa} {v.modelo}</h4>
-      <p>{v.tags.length ? "Tags · " + v.tags.map(t => t.tag).join(", ") : "Sem tags vinculadas."}</p>
+      {!v.tags.length && <p>Sem tags vinculadas.</p>}
+      {v.tags.map(t => <div key={t.id} className="config-header">
+        <span>Tag · {t.tag}</span>
+        {editar && <button className="btn btn-outline" disabled={op.ocupado} onClick={() => {
+          if (!window.confirm("Revogar a tag " + t.tag + " do veículo " + v.placa + "?")) return;
+          void op.executar(async () => {
+            await api("/veiculos/" + v.id + "/tags/" + t.id + "/revogar", "POST", {});
+            atualizar({ ...pessoa, veiculos: veiculos.map(item => item.id === v.id
+              ? { ...v, tags: v.tags.filter(tag => tag.id !== t.id) } : item) });
+            op.setAviso("Tag revogada.");
+          });
+        }}>Revogar tag</button>}
+      </div>)}
       {editar && v.ativo && <form className="config-form" onSubmit={e => vincular(e, v.id)}>
         <label>Identificador da tag<input className="input" name="tag" required/></label>
         <button className="btn btn-secondary" disabled={op.ocupado}>Vincular tag</button></form>}</article>)}

@@ -95,6 +95,22 @@ export async function criarVeiculo(
   }
 }
 
+export async function revogarTag(veiculoId: string, tagId: string, usuario: AuthUser) {
+  const erro = requirePermission(usuario, "cadastrar_moradores_visitantes_prestadores");
+  if (erro) return erro;
+  return prisma.$transaction(async tx => {
+    const alteracao = await tx.tagVeiculo.updateMany({
+      where: { id: tagId, veiculoId, ativa: true }, data: { ativa: false },
+    });
+    if (!alteracao.count) return { error: "Tag ativa não encontrada neste veículo.", status: 404 };
+    await tx.auditoria.create({ data: {
+      usuarioId: usuario.usuarioId, acao: "REVOGAR", entidade: "TagVeiculo", entidadeId: tagId,
+      depois: { veiculoId, ativa: false },
+    } });
+    return { id: tagId, ativa: false };
+  });
+}
+
 export async function cadastrarTag(
   dados: { veiculoId: string; tag: string; ativa?: boolean },
   usuario: AuthUser
